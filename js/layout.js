@@ -46,7 +46,7 @@ export const EXCEL_FONT_NAME = 'ＭＳ 明朝';
 // 列幅の単位は「標準フォントの数字1文字の幅」。Calibri 11pt は 96dpi で 7ピクセル。
 // なぜ PC版の ＭＳ 明朝 ではないか: 画面の拡大率による数字の幅の変わり方が Calibri のほうが小さいため
 export const EXCEL_NORMAL_FONT = { name: 'Calibri', size: 11, digitWidthPx: 7 };
-export const SHEET_NAMES = { cover: '表紙', photo: '写真', appData: 'アプリ用データ' };
+export const SHEET_NAMES = { cover: '表紙', photo: '写真', appData: 'アプリ用データ' }; // 受水槽の2枚の名前は jusuiso/ の各ページにある
 
 // ---- PDF の書式(Excel のセルの見え方に近づけるための値) ----
 export const PDF_FONT_FAMILY = '"Hiragino Mincho ProN", "ＭＳ 明朝", "MS Mincho", serif';
@@ -68,6 +68,9 @@ export const COVER_TITLE_CHARS_PER_LINE = 26;
 export const mmToPt = (millimeters) => (millimeters * PT_PER_INCH) / MM_PER_INCH;
 export const ptToMm = (points) => (points * MM_PER_INCH) / PT_PER_INCH;
 export const mmToEmu = (millimeters) => Math.round(millimeters * EMU_PER_MM);
+
+/** pt を、Excel に渡す図の位置の単位(EMU)に直す。 */
+export const ptToEmu = (points) => mmToEmu(ptToMm(points));
 
 /** mm を Excel の列幅(標準フォントの文字数)に直す。 */
 export function mmToColumnWidth(millimeters) {

@@ -3,7 +3,7 @@
 
 // アプリの版。部品を1つでも変えたら、sw.js の APP_VERSION と一緒に上げる
 // (2つがずれると、iPad に古い部品と新しい部品が混ざる。自動テストでもそろっているか確かめている)
-export const APP_VERSION = '0.0.5';
+export const APP_VERSION = '0.0.9';
 
 // 報告書用に縮小する写真の大きさと画質(PC版の config.json と同じ値)
 export const PHOTO_LONG_SIDE_PX = 1280;
@@ -17,8 +17,24 @@ export const DEFAULT_PRINT_SCALE = { x: 1.075, y: 1.0 };
 export const PRINT_SCALE_MIN = 0.8;
 export const PRINT_SCALE_MAX = 1.25;
 
-// 表紙の下に入る会社名と電話。試作なので架空のもの(本番は「会社設定ファイル」から読む予定)
-export const COMPANY = { name: '株式会社サンプル', tel: '℡000-000-0000' };
+// 見本の表紙に入る架空の会社。本物は、画面の「会社の設定」で入れたものを使う
+// (社印は sample.js が、その場で架空のものを描く)
+export const SAMPLE_COMPANY = {
+  name: '株式会社サンプル',
+  tel: '℡000-000-0000',
+  report: {
+    登録番号: 'サンプル県 00 貯 第 0 号', 住所: 'サンプル県サンプル市見本町1-1', 社名前置き: '株式会社', 社名: 'サンプル',
+    代表者肩書: '代表取締役', 代表者: '見本　太郎', 電話: '電話（000）000-0000', FAX: 'FAX（000）000-0001',
+  },
+  sealPng: null,
+};
+
+// 会社設定ファイルの上限。関係のない大きなファイルを選んだとき、アプリが固まらないように止める
+export const COMPANY_FILE_MAX_BYTES = 2 * 1024 * 1024;
+export const COMPANY_TEXT_MAX_LENGTH = 80;
+// 社印の画像の上限(tools/make-company-setting.py は長い辺500ドット以下に縮めるので、ふつうは届かない)
+export const SEAL_MAX_BYTES = 1024 * 1024;
+export const SEAL_MAX_PIXELS = 2000;
 
 // 写真を選ぶ部品の accept(受け付ける種類の指定)。
 // 書き方で iPad が写真を作り直すかどうかが変わる報告があるため、画面で切り替えて比べる

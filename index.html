@@ -44,6 +44,11 @@
     <!-- 前回の入力を戻し終わるまで触れなくする(先に書いた文字が、戻した内容で消えないように) -->
     <div id="workspace" inert>
 
+    <div class="buttons">
+      <button id="new-report" type="button" data-busy-lock>新規作成(今の入力を消す)</button>
+    </div>
+    <p id="new-message" class="notice" role="status" hidden></p>
+
     <section>
       <h2>1. 写真を選ぶ</h2>
       <div class="buttons">
@@ -73,6 +78,34 @@
       <label class="field">工事名 1行目<input id="construction-1" type="text" autocomplete="off"></label>
       <label class="field">工事名 2行目(なくてもよい)<input id="construction-2" type="text" autocomplete="off"></label>
       <label class="field">報告日<input id="report-date" type="date"></label>
+      <details id="company-settings" class="folded">
+        <summary id="company-summary">会社の設定</summary>
+        <p>一度入れると、このiPadが覚えます。新規作成でも消えません。外へは送りません。</p>
+        <h3>まとめて入れる</h3>
+        <p>会社のパソコンで作った「会社設定ファイル」を選ぶと、下の欄と社印が全部入ります。</p>
+        <button id="pick-company-file" type="button" class="primary" data-busy-lock>会社設定ファイルを読み込む</button>
+        <input id="input-company-file" class="visually-hidden" type="file" accept=".json,application/json" tabindex="-1" aria-label="会社設定ファイルを選ぶ">
+        <p id="company-message" class="notice" role="status" hidden></p>
+        <h3>表紙の右下に入る会社</h3>
+        <label class="field">会社名<input id="company-name" type="text" autocomplete="off" placeholder="例: 株式会社サンプル"></label>
+        <label class="field">電話番号(℡は自動で付きます)<input id="company-tel" type="text" autocomplete="off" placeholder="例: 000-000-0000"></label>
+        <h3>受水槽清掃の報告書に入る会社</h3>
+        <p>受水槽清掃の報告書を付けるときだけ使います。社名・住所・代表者が空だと作れません。</p>
+        <div id="company-report-fields" class="field-grid"></div>
+        <h3>社印</h3>
+        <p id="seal-none">入っていません。社印は、会社設定ファイルからだけ入れられます。</p>
+        <div id="seal-preview" hidden>
+          <img id="seal-image" alt="入っている社印">
+          <div class="delete-row"><button id="remove-seal" type="button" class="danger" data-busy-lock>社印を外す</button></div>
+        </div>
+      </details>
+    </section>
+
+    <section>
+      <h2>受水槽清掃の報告書</h2>
+      <label class="switch"><input id="jusuiso-enabled" type="checkbox">受水槽清掃の報告書を付ける</label>
+      <p>付けると、表紙の次に「報告書」「点検結果」の2ページが入ります。切っても、入れた内容は消えません。</p>
+      <div id="jusuiso-body" hidden></div>
     </section>
 
     <section>

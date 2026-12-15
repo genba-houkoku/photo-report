@@ -8,6 +8,7 @@ import { toWareki } from './wareki.js';
 import { displayWidth, wrappedLineCount } from './width.js';
 
 export const REPORT_TITLE = '写真報告書';
+export const JUSUISO_TITLE = '受水槽清掃作業'; // 受水槽の報告書を付けたときの表紙の件名1行目
 const CONSTRUCTION_NAME_JOINER = '　'; // 2行の工事名を1行にするときは全角スペースでつなぐ
 
 const normalizeNewlines = (text) => (text ?? '').replace(/\r\n?/g, '\n');
@@ -30,9 +31,12 @@ export function detailLines(text) {
   return lines;
 }
 
-/** 表紙に書く中身。隠しシートの "cover" にもこの形のまま入れる(PC版が読む形)。 */
+/**
+ * 表紙に書く中身。隠しシートの "cover" にもこの形のまま入れる(PC版が読む形)。
+ * 受水槽の報告書を付けるときは、PC版と同じく工事名の代わりに「受水槽清掃作業」と書く(工事名は写真の説明に残る)。
+ */
 export function coverContent(report, company) {
-  const titles = constructionNameLines(report.constructionName);
+  const titles = report.jusuiso ? [JUSUISO_TITLE] : constructionNameLines(report.constructionName);
   return {
     宛先: [...report.recipientLines.map(singleLine), '', ''].slice(0, 2),
     件名: [...(titles.length > 0 ? titles : ['']), REPORT_TITLE],

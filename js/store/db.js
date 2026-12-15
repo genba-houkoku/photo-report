@@ -1,11 +1,10 @@
 // iPad の中の保管庫(IndexedDB)への出し入れ。外のサーバーには一切送らない。
-//   drafts … 入力した文字と写真の並び(1件だけ。鍵は "current")
+//   drafts … 入力した文字と写真の並び(1件だけ。鍵は "current"。形は draft.js)
 //   photos … 縮小した写真(元の写真は保存しない)
 
 import { DATABASE_NAME, DATABASE_VERSION } from '../config.js';
 
 const DRAFT_KEY = 'current';
-export const DRAFT_FORMAT = 1; // 下書きの形を変えるときは上げて、古い形を直す処理を足す
 
 let databasePromise = null;
 let saveQueue = Promise.resolve();

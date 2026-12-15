@@ -2,6 +2,7 @@
 // なぜ最初にまとめて確かめるか: 作っている途中で止まると、何が悪いのか分かりにくいため。
 
 import { PRINT_SCALE_MAX, PRINT_SCALE_MIN } from './config.js';
+import { parseJusuiso } from './jusuiso/input.js';
 import { constructionNameLines, detailLines } from './text/caption.js';
 import { parseDate } from './text/wareki.js';
 
@@ -44,7 +45,15 @@ export function prepareReport(draft, photoData) {
       height: data?.height ?? 0,
     };
   });
-  const report = { recipientLines, constructionName: nameLines.join('\n'), reportDate, photos };
+  // 受水槽の報告書は、付けるときだけ確かめる(外しているあいだの書きかけで、写真報告書まで止めないため)。
+  // 受水槽の欄ができる前の古い下書きには draft.jusuiso が無いので、そのときも「付けない」になる
+  let jusuiso = null;
+  if (draft.jusuiso?.enabled) {
+    const parsed = parseJusuiso(draft.jusuiso.values);
+    errors.push(...parsed.errors);
+    jusuiso = parsed.values;
+  }
+  const report = { recipientLines, constructionName: nameLines.join('\n'), reportDate, photos, jusuiso };
   return errors.length > 0 ? { errors, report: null } : { errors, report };
 }
 

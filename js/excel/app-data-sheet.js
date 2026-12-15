@@ -11,7 +11,8 @@ export const CHUNK_LIMIT = 30000; // Excel の1セルの上限 32767 文字よ�
 // セルの先頭にあると、Excel が文字として受け取らないおそれのある文字。切れ目をここに置かない
 const UNSAFE_CHUNK_START = "'=+-@";
 
-export function buildAppData(report, cover) {
+/** front は受水槽の2ページに書いた中身(toFrontContent の戻り値)。受水槽を付けないときは null。 */
+export function buildAppData(report, cover, front = null) {
   return {
     format: JSON_FORMAT_VERSION,
     recipient_lines: [...report.recipientLines, '', ''].slice(0, 2),
@@ -29,8 +30,8 @@ export function buildAppData(report, cover) {
       details: photo.details,
       caption: captionText(photo, report.constructionName),
     })),
-    jusuiso: null,
-    jusuiso_front: null,
+    jusuiso: front ? report.jusuiso : null,
+    jusuiso_front: front,
   };
 }
 
@@ -59,6 +60,6 @@ function safeCut(text, start, end) {
 }
 
 /** A1 から順に書く文字の一覧。 */
-export function appDataCellTexts(report, cover) {
-  return [MARKER_TEXT, SHEET_FORMAT_VERSION, ...splitText(JSON.stringify(buildAppData(report, cover)))];
+export function appDataCellTexts(report, cover, front = null) {
+  return [MARKER_TEXT, SHEET_FORMAT_VERSION, ...splitText(JSON.stringify(buildAppData(report, cover, front)))];
 }

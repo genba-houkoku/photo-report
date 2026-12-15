@@ -1,6 +1,6 @@
-// 電子小黒板の文字(工事名・工種・写真タイトル)を読み、報告書の欄に入れる形にする。
+// 電子小黒板の文字(工事名・撮影箇所・工種・種別・写真タイトル)を読み、報告書の欄に入れる形にする。
 // 項目の名前は、PhotoManager(iPad)で撮った本物の写真で 2026-12-15 に確かめたもの。
-// 測点・施工管理値は、文字が入った写真をまだ見ていないので読まない。
+// 施工管理値は、文字が入った写真をまだ見ていないので読まない。受注者は、表紙の会社名を別に持っているので使わない。
 
 // 別のアプリの情報にも Title などの同じ名前があるので、小黒板の情報だと分かる印があるときだけ読む
 const BOARD_SCHEMA = 'dcpadv.org/schema/';
@@ -16,17 +16,23 @@ export function readBoard(xmp) {
   };
   return {
     constructionName: oneLine(text('ConstructionName')),
+    shootingSpot: oneLine(text('ShootingSpot')),
     workType: oneLine(text('ConstructionType')),
+    workSubtype: oneLine(text('MiddleClassification')), // 黒板の「種別」
     title: text('Title'),
   };
 }
 
 const oneLine = (text) => text.split(/\s*\n\s*/).join(' ');
 
-/** 黒板の文字を、写真の説明欄(作業区分・状況・補足)の形にする。状況は1行の欄なので、2行目からは補足へ。 */
+/**
+ * 黒板の文字を、写真の説明欄(作業区分・状況・補足)の形にする。状況は1行の欄なので、2行目からは補足へ。
+ * 作業区分は、会社の今までの報告書が「場所+作業」の順なので、撮影箇所 → 工種 → 種別 の順に、書いてあるものだけをつなぐ。
+ */
 export function boardToCaption(board) {
   const [title = '', ...details] = (board?.title ?? '').split('\n');
-  return { category: board?.workType ?? '', title: title.trim(), details: details.join('\n') };
+  const category = [board?.shootingSpot, board?.workType, board?.workSubtype].filter(Boolean).join('　');
+  return { category, title: title.trim(), details: details.join('\n') };
 }
 
 /**

@@ -19,6 +19,12 @@ export function discardReportOutputs(container) {
   return stale.length > 0;
 }
 
+/** 見本も含めて全部消す(新規作成のとき)。 */
+export function discardAllOutputs(container) {
+  Object.keys(slots).forEach(forget);
+  render(container);
+}
+
 function forget(kind) {
   if (slots[kind]) URL.revokeObjectURL(slots[kind].url);
   slots[kind] = null;

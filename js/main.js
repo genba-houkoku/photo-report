@@ -1,25 +1,29 @@
 // 画面全体のつなぎ役。入力 → 自動保存 → Excel・PDF作り → 共有 の流れを受け持つ。
 
-import {
-  ACCEPT_CHOICES, APP_VERSION, COMPANY, DEFAULT_PRINT_SCALE, RESTORE_TIMEOUT_MS, SAVE_DELAY_MS, UPDATE_TIMEOUT_MS,
-} from './config.js';
+import { ACCEPT_CHOICES, APP_VERSION, RESTORE_TIMEOUT_MS, SAVE_DELAY_MS } from './config.js';
+import { companyWarnings, prepareCompany } from './company.js';
 import { buildExcel } from './excel/build.js';
+import { jusuisoForReport } from './jusuiso/form-data.js';
+import { connectJusuisoForm, showJusuisoForm } from './jusuiso/form.js';
+import { jusuisoWarnings } from './jusuiso/pages.js';
 import { buildPdf } from './pdf/build.js';
 import { boardToCaption, reviewBoards } from './photos/board.js';
 import { inspectPhoto } from './photos/metadata.js';
 import { shrinkPhoto } from './photos/resize.js';
-import { makeSampleReport } from './photos/sample.js';
+import { makeSampleCompany, makeSampleReport } from './photos/sample.js';
 import { checkPrintScale, prepareReport } from './report.js';
 import { isHomeScreenApp } from './share.js';
-import { DRAFT_FORMAT, loadDraft, saveDraft, saveErrorMessage } from './store/db.js';
+import { loadDraft, saveDraft, saveErrorMessage } from './store/db.js';
+import { blankDraft, hasInput, nextDraft, readDraft } from './store/draft.js';
 import { captionWarnings, coverContent, coverWarnings } from './text/caption.js';
 import { makeOutputFilename } from './text/filename.js';
-import { addCheckResult, copyCheckResults, hasCheckResults } from './ui/check-results.js';
+import { addCheckResult, clearCheckResults, copyCheckResults, hasCheckResults } from './ui/check-results.js';
+import { connectCompanyForm, openCompanySettings, showCompanyForm, showCompanySummary } from './ui/company-form.js';
 import { byId, element, letScreenUpdate, showNotice } from './ui/dom.js';
-import { discardReportOutputs, setOutput } from './ui/outputs.js';
+import { discardAllOutputs, discardReportOutputs, setOutput } from './ui/outputs.js';
 import { renderPhotoCards } from './ui/photo-cards.js';
 import { renderStatus } from './ui/status.js';
-import { startOfflineSupport } from './update.js';
+import { connectUpdate } from './ui/update-notice.js';
 
 const MIME_TYPES = {
   excel: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -30,14 +34,7 @@ const ENTRANCES = {
   files: { label: 'ファイルから', button: 'pick-files', input: 'input-files', select: 'accept-files' },
 };
 
-let draft = {
-  format: DRAFT_FORMAT,
-  recipientLines: ['', ''],
-  constructionNames: ['', ''],
-  reportDate: '',
-  printScale: { ...DEFAULT_PRINT_SCALE },
-  photos: [], // { id, fileName, date, category, title, details }
-};
+let draft = blankDraft();
 const photoData = new Map(); // 写真の id → { id, jpeg, width, height }
 const unsavedPhotoIds = new Set(); // まだ保管庫に入っていない写真。失敗したら、次の保存でもう一度試す
 const deletedPhotoIds = new Set(); // 画面では消したが、保管庫からまだ消せていない写真
@@ -52,6 +49,7 @@ let storageMode = 'loading';
 // ============================================================
 function draftChanged() {
   revision += 1;
+  showNotice(byId('new-message'), ''); // 入力を始めたら「新しい報告書です」の案内は要らない
   if (discardReportOutputs(byId('outputs'))) {
     showNotice(byId('make-message'), '入力を変えたので、前に作ったファイルを消しました。もう一度作ってください。');
   }
@@ -94,7 +92,7 @@ async function reportSave(saving) {
 async function restoreDraft() {
   try {
     const saved = await withTimeout(loadDraft(), RESTORE_TIMEOUT_MS);
-    if (saved.draft) draft = { ...draft, ...saved.draft };
+    if (saved.draft) draft = readDraft(saved.draft);
     saved.photos.forEach((photo) => photoData.set(photo.id, photo));
     storageMode = 'ready';
     byId('save-state').textContent = saved.draft ? '前回の入力を戻しました' : 'まだ何も入力されていません';
@@ -130,11 +128,83 @@ function askHowToStart(error) {
 }
 
 // ============================================================
+// 新規作成
+// ============================================================
+/** 今の入力を全部消して、空の報告書から始める。保管庫を空にできたときだけ、画面も空にする。 */
+async function startNewReport() {
+  if (!hasInput(draft)) {
+    clearLeftovers(); // 入力が空でも、写真を調べた結果や見本のファイルは残っていることがある
+    if (draft.jusuiso.enabled) { // 消える入力は無いので確認は出さないが、スイッチは切って始める
+      draft.jusuiso.enabled = false;
+      draftChanged();
+      fillForm();
+    }
+    showNotice(byId('new-message'), '入力は空です。このまま始められます。');
+    return;
+  }
+  if (!window.confirm(`今の入力(宛先・工事名・報告日・受水槽清掃の報告書と、写真${draft.photos.length}枚の説明)を消して、新しく作りますか?\n\n`
+    + '消すと元に戻せません。ExcelやPDFがまだなら「キャンセル」を押して、先に作って共有してください。\n'
+    + '撮影した元の写真は消えません。')) return;
+
+  const workspace = byId('workspace');
+  workspace.inert = true; // 消しているあいだに書いた文字が、気づかないうちに消えないように
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const next = nextDraft(draft);
+  try {
+    // 保存しないで使っているときは、保管庫に残してある前回の入力に触らない
+    if (storageMode === 'ready') await saveDraft(next, [], [...photoData.keys(), ...deletedPhotoIds]);
+  } catch (error) {
+    console.error(error);
+    showNotice(byId('new-message'), `新規作成できませんでした。今の入力はそのまま残っています(${error.message})。`);
+    await saveNow(); // 止めた自動保存の分をやり直す
+    return;
+  } finally {
+    workspace.inert = false;
+  }
+  draft = next;
+  photoData.clear();
+  unsavedPhotoIds.clear();
+  deletedPhotoIds.clear();
+  showBlankReport();
+}
+
+/** 入力のほかに画面に残るもの(できたファイル・写真を調べた結果・お知らせ)を消す。 */
+function clearLeftovers() {
+  discardAllOutputs(byId('outputs'));
+  clearCheckResults(byId('check-results'));
+  byId('copy-results').disabled = true;
+  for (const id of ['photo-message', 'copy-message', 'make-message', 'company-message']) showNotice(byId(id), '');
+}
+
+function showBlankReport() {
+  revision += 1;
+  clearLeftovers();
+  showNotice(byId('save-error'), '');
+  fillForm();
+  renderPhotos();
+  byId('save-state').textContent = storageMode === 'ready' ? 'まだ何も入力されていません' : '保存していません(閉じると、今の入力は消えます)';
+  showNotice(byId('new-message'), '新しい報告書です。写真を選ぶか、表紙から入力してください。');
+}
+
+// ============================================================
 // 入力欄
 // ============================================================
-function connectInput(id, value, onChange) {
+function fillForm() {
+  [0, 1].forEach((index) => {
+    byId(`recipient-${index + 1}`).value = draft.recipientLines[index];
+    byId(`construction-${index + 1}`).value = draft.constructionNames[index];
+  });
+  byId('report-date').value = draft.reportDate;
+  byId('scale-x').value = draft.printScale.x;
+  byId('scale-y').value = draft.printScale.y;
+  showJusuisoForm(draft.jusuiso);
+  showCompanyForm(draft.jusuiso.enabled);
+  byId('company-settings').open = !draft.company.name.trim(); // 入れ忘れないよう、空のときは開いておく
+}
+
+function connectInput(id, onChange) {
   const input = byId(id);
-  input.value = value;
   input.addEventListener('input', () => {
     onChange(input.value);
     draftChanged();
@@ -142,13 +212,24 @@ function connectInput(id, value, onChange) {
 }
 
 function connectForm() {
-  [0, 1].forEach((index) => {
-    connectInput(`recipient-${index + 1}`, draft.recipientLines[index], (value) => { draft.recipientLines[index] = value; });
-    connectInput(`construction-${index + 1}`, draft.constructionNames[index], (value) => { draft.constructionNames[index] = value; });
+  const usesJusuiso = () => draft.jusuiso.enabled;
+  connectCompanyForm({ getCompany: () => draft.company, usesJusuiso, notifyChange: draftChanged, saveNow, runBusy });
+  connectJusuisoForm({
+    getState: () => draft.jusuiso,
+    getReportDate: () => draft.reportDate,
+    notifyChange: () => {
+      showCompanySummary(usesJusuiso());
+      draftChanged();
+    },
   });
-  connectInput('report-date', draft.reportDate, (value) => { draft.reportDate = value; });
-  connectInput('scale-x', String(draft.printScale.x), (value) => { draft.printScale.x = Number(value); });
-  connectInput('scale-y', String(draft.printScale.y), (value) => { draft.printScale.y = Number(value); });
+  fillForm();
+  [0, 1].forEach((index) => {
+    connectInput(`recipient-${index + 1}`, (value) => { draft.recipientLines[index] = value; });
+    connectInput(`construction-${index + 1}`, (value) => { draft.constructionNames[index] = value; });
+  });
+  connectInput('report-date', (value) => { draft.reportDate = value; });
+  connectInput('scale-x', (value) => { draft.printScale.x = Number(value); });
+  connectInput('scale-y', (value) => { draft.printScale.y = Number(value); });
 }
 
 function renderPhotos() {
@@ -269,19 +350,26 @@ async function make(kind, isSample) {
   const startedRevision = revision;
   const printScale = { ...draft.printScale };
   const scaleErrors = kind === 'excel' ? checkPrintScale(printScale) : [];
+  const withJusuiso = draft.jusuiso.enabled; // 見本も、スイッチに合わせて受水槽の2ページを付ける
   const { errors, report } = isSample
-    ? { errors: [], report: await makeSampleReport() }
-    : prepareReport({ ...draft, constructionName: draft.constructionNames.join('\n') }, photoData);
-  if (errors.length + scaleErrors.length > 0) {
-    showNotice(message, ['次の所を直してください。', ...errors, ...scaleErrors].join('\n'));
+    ? { errors: [], report: await makeSampleReport(withJusuiso) }
+    : prepareReport({
+      ...draft, constructionName: draft.constructionNames.join('\n'), jusuiso: jusuisoForReport(draft.jusuiso),
+    }, photoData);
+  const { errors: companyErrors, company } = isSample
+    ? { errors: [], company: await makeSampleCompany() }
+    : prepareCompany(draft.company, withJusuiso);
+  if (companyErrors.length > 0) openCompanySettings();
+  if (errors.length + companyErrors.length + scaleErrors.length > 0) {
+    showNotice(message, ['次の所を直してください。', ...errors, ...companyErrors, ...scaleErrors].join('\n'));
     return;
   }
 
   showNotice(message, `${kind === 'excel' ? 'Excel' : 'PDF'}を作っています…`);
   await letScreenUpdate();
   const { bytes, warnings } = kind === 'excel'
-    ? await makeExcel(report, printScale)
-    : await makePdf(report, message);
+    ? await makeExcel(report, company, printScale)
+    : await makePdf(report, company, message);
   if (!isSample && startedRevision !== revision) {
     showNotice(message, '作っているあいだに入力が変わりました。もう一度作ってください。');
     return;
@@ -290,20 +378,23 @@ async function make(kind, isSample) {
   setOutput(byId('outputs'), kind, {
     file: new File([bytes], fileName, { type: MIME_TYPES[kind] }),
     isSample,
-    warnings: [...coverWarnings(coverContent(report, COMPANY)), ...warnings],
+    warnings: [
+      ...coverWarnings(coverContent(report, company)), ...companyWarnings(company, withJusuiso),
+      ...jusuisoWarnings(report, company), ...warnings,
+    ],
     seconds: (performance.now() - startedAt) / 1000,
   });
   showNotice(message, '');
 }
 
-async function makeExcel(report, printScale) {
-  const bytes = await buildExcel(window.ExcelJS, report, { company: COMPANY, printScale });
+async function makeExcel(report, company, printScale) {
+  const bytes = await buildExcel(window.ExcelJS, report, { company, printScale });
   return { bytes, warnings: captionWarnings(report) };
 }
 
-function makePdf(report, message) {
+function makePdf(report, company, message) {
   return buildPdf(window.PDFLib, report, {
-    company: COMPANY,
+    company,
     onProgress: (page, total) => showNotice(message, `PDFを作っています… ${total}ページ中 ${page}ページ目`),
   });
 }
@@ -316,6 +407,7 @@ function connectButtons() {
   for (const [id, [kind, isSample]] of Object.entries(makers)) {
     byId(id).addEventListener('click', () => runBusy(() => make(kind, isSample), 'make-message'));
   }
+  byId('new-report').addEventListener('click', () => runBusy(startNewReport, 'new-message'));
   byId('copy-results').addEventListener('click', async () => {
     try {
       await copyCheckResults();
@@ -338,39 +430,16 @@ function watchConnection() {
   show();
 }
 
-function connectUpdate() {
-  return startOfflineSupport((applyUpdate, cancelReload) => {
-    byId('update').hidden = false;
-    byId('apply-update').onclick = async () => {
-      if (storageMode === 'off'
-        && !window.confirm('今の入力は保存していないので、更新すると消えます。更新しますか?')) return;
-      // 読み込み直すと入力途中の文字が消えるので、保存できたときだけ切り替える。
-      // 保存を待つあいだに書き足した文字も消えるため、切り替わるまで入力を止める
-      const workspace = byId('workspace');
-      const wasLocked = workspace.inert;
-      workspace.inert = true;
-      const canUpdate = storageMode === 'ready' ? await saveNow() : true;
-      if (!canUpdate) {
-        workspace.inert = wasLocked;
-        return;
-      }
-      applyUpdate();
-      setTimeout(() => {
-        cancelReload(); // 入力を再開したあとに、遅れて切り替わって文字が消えないように
-        workspace.inert = wasLocked;
-        showNotice(byId('save-error'), '更新できませんでした。アプリを閉じて、開き直してください。');
-      }, UPDATE_TIMEOUT_MS);
-    };
-  });
-}
-
 async function start() {
   byId('boot-help').hidden = true; // ここまで来れば部品は全部読み込めている
   byId('version').textContent = `版 ${APP_VERSION}(試作)`;
   byId('install-guide').hidden = isHomeScreenApp();
   watchConnection();
   // 更新の準備は先に始める。前回の入力を戻せない不具合が出ても、直した版を受け取れるように
-  const updateReady = connectUpdate();
+  const updateReady = connectUpdate({
+    isUnsaved: () => storageMode === 'off',
+    saveBeforeUpdate: () => (storageMode === 'ready' ? saveNow() : true),
+  });
   await restoreDraft();
   connectForm();
   connectPhotoEntrances();

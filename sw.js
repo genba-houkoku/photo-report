@@ -1,7 +1,7 @@
 // Service Worker: アプリの部品を iPad に保管し、電波が無くても開けるようにする。
 // 部品を1つでも変えたら、ここと js/config.js の APP_VERSION を一緒に上げる(上げないと iPad に届かない)。
 
-const APP_VERSION = '0.0.5';
+const APP_VERSION = '0.0.9';
 
 // 同じ住所(GitHub Pages)に別のアプリや、このアプリの別の写しも置かれることがあるので、
 // 置き場所のフォルダまで名前に入れて、自分の保管分だけを片付ける
@@ -17,9 +17,22 @@ const PARTS = [
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './js/company.js',
   './js/config.js',
   './js/excel/app-data-sheet.js',
   './js/excel/build.js',
+  './js/excel/common.js',
+  './js/jusuiso/check-page.js',
+  './js/jusuiso/defaults.js',
+  './js/jusuiso/excel-sheets.js',
+  './js/jusuiso/form-data.js',
+  './js/jusuiso/form.js',
+  './js/jusuiso/front-content.js',
+  './js/jusuiso/input.js',
+  './js/jusuiso/pages.js',
+  './js/jusuiso/pdf-pages.js',
+  './js/jusuiso/report-page.js',
+  './js/jusuiso/sheet-model.js',
   './js/layout.js',
   './js/main.js',
   './js/pdf/build.js',
@@ -31,15 +44,18 @@ const PARTS = [
   './js/report.js',
   './js/share.js',
   './js/store/db.js',
+  './js/store/draft.js',
   './js/text/caption.js',
   './js/text/filename.js',
   './js/text/wareki.js',
   './js/text/width.js',
   './js/ui/check-results.js',
+  './js/ui/company-form.js',
   './js/ui/dom.js',
   './js/ui/outputs.js',
   './js/ui/photo-cards.js',
   './js/ui/status.js',
+  './js/ui/update-notice.js',
   './js/update.js',
   './vendor/exceljs.min.js',
   './vendor/exif-reader.js',

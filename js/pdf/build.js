@@ -3,6 +3,9 @@
 // なぜ: 日本語フォントを同梱しなくて済むため。弱い所は、PDF の中の文字を検索・コピーできないこと。
 
 import { PDF_OVERLAY_DPI } from '../config.js';
+import { checkSeal } from '../jusuiso/excel-sheets.js';
+import { buildJusuisoPages } from '../jusuiso/pages.js';
+import { drawModelPage } from '../jusuiso/pdf-pages.js';
 import {
   CAPTION_FONT_SIZE_PT, coverLines, COVER_LEFT_PT, COVER_WIDTH_PT, fitInFrame, frameRectOnPaper, FRAMES_PER_PAGE,
   mmToPt, pageCountFor, PAPER_HEIGHT_MM, PAPER_WIDTH_MM, PDF_BASELINE_FROM_CENTER, PDF_BORDER_WIDTH_PT,
@@ -16,21 +19,35 @@ const PAGE_WIDTH_PT = mmToPt(PAPER_WIDTH_MM);
 const PAGE_HEIGHT_PT = mmToPt(PAPER_HEIGHT_MM);
 const PIXELS_PER_PT = PDF_OVERLAY_DPI / PT_PER_INCH;
 
-/** 戻り値: { bytes, warnings }。onProgress(今のページ, 全ページ) で進み具合を知らせる。 */
+/**
+ * 戻り値: { bytes, warnings }。onProgress(今のページ, 全ページ) で進み具合を知らせる。
+ * report.jusuiso があれば、表紙の次に受水槽の2ページ(報告書・点検結果)を入れる。
+ */
 export async function buildPdf(PDFLib, report, { company, onProgress = () => {} }) {
+  if (report.jusuiso) checkSeal(company.sealPng);
   const pdf = await PDFLib.PDFDocument.create();
   pdf.setTitle(`${constructionNameOneLine(report.constructionName)} ${REPORT_TITLE}`);
   pdf.setCreator('写真報告書 iPad版(試作)');
   const warnings = [];
   const photoPages = pageCountFor(report.photos.length);
-  const totalPages = photoPages + 1;
+  const cover = coverContent(report, company);
+  const jusuisoPages = report.jusuiso ? buildJusuisoPages(report, company, cover).models : [];
+  const firstPhotoPage = 2 + jusuisoPages.length;
+  const totalPages = firstPhotoPage - 1 + photoPages;
 
   onProgress(1, totalPages);
   const coverPage = pdf.addPage([PAGE_WIDTH_PT, PAGE_HEIGHT_PT]);
-  await drawOverlay(pdf, coverPage, (context) => drawCover(context, coverContent(report, company)));
+  await drawOverlay(pdf, coverPage, (context) => drawCover(context, cover));
+
+  for (const [index, model] of jusuisoPages.entries()) {
+    onProgress(index + 2, totalPages);
+    const page = pdf.addPage([PAGE_WIDTH_PT, PAGE_HEIGHT_PT]);
+    await drawOverlay(pdf, page, (context) => drawModelPage(context, model));
+    if (model.seal) await placeSeal(pdf, page, model.seal, company.sealPng);
+  }
 
   for (let pageIndex = 0; pageIndex < photoPages; pageIndex += 1) {
-    onProgress(pageIndex + 2, totalPages);
+    onProgress(firstPhotoPage + pageIndex, totalPages);
     const page = pdf.addPage([PAGE_WIDTH_PT, PAGE_HEIGHT_PT]);
     const first = pageIndex * FRAMES_PER_PAGE;
     const photos = report.photos.slice(first, first + FRAMES_PER_PAGE);
@@ -46,6 +63,20 @@ export async function buildPdf(PDFLib, report, { company, onProgress = () => {} 
     });
   }
   return { bytes: await pdf.save(), warnings };
+}
+
+/** 社印を文字の上に重ねる。背景が透明な画像なので、下の文字は透けて見える。 */
+async function placeSeal(pdf, page, seal, sealPng) {
+  let image;
+  try {
+    image = await pdf.embedPng(sealPng);
+  } catch (error) {
+    throw new Error(`社印の画像をPDFに入れられませんでした。「会社の設定」で選び直してください(${error.message})。`);
+  }
+  page.drawImage(image, {
+    x: seal.left, y: PAGE_HEIGHT_PT - seal.top - seal.height, width: seal.width, height: seal.height,
+  });
+  await image.embed();
 }
 
 async function placePhoto(pdf, page, slot, photo, number) {

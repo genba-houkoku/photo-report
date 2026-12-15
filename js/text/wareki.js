@@ -22,9 +22,20 @@ export function parseDate(value, itemName = '日付') {
   return { year, month, day, iso };
 }
 
-/** 「令和8年9月2日」の形にする(数字は半角・ゼロ埋めなし。1年目は元年)。 */
-export function toWareki(value, itemName = '日付') {
+function warekiParts(value, itemName) {
   const { year, month, day } = parseDate(value, itemName);
   const reiwaYear = year - REIWA_YEAR_OFFSET;
-  return `令和${reiwaYear === 1 ? '元' : reiwaYear}年${month}月${day}日`;
+  return { yearText: reiwaYear === 1 ? '元' : String(reiwaYear), month, day };
+}
+
+/** 「令和8年9月2日」の形にする(数字は半角・ゼロ埋めなし。1年目は元年)。 */
+export function toWareki(value, itemName = '日付') {
+  const { yearText, month, day } = warekiParts(value, itemName);
+  return `令和${yearText}年${month}月${day}日`;
+}
+
+/** 「令和 8 年 10 月 10 日」の形にする。受水槽の報告書ページの見本は、数字の前後に半角の空きが入っているため。 */
+export function toWarekiSpaced(value, itemName = '日付') {
+  const { yearText, month, day } = warekiParts(value, itemName);
+  return `令和 ${yearText} 年 ${month} 月 ${day} 日`;
 }

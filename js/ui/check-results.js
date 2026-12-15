@@ -10,6 +10,11 @@ export function addCheckResult(container, result) {
   container.append(renderResult(result));
 }
 
+export function clearCheckResults(container) {
+  results.length = 0;
+  container.replaceChildren();
+}
+
 export const hasCheckResults = () => results.length > 0;
 
 export async function copyCheckResults() {

@@ -3,28 +3,35 @@
 
 import {
   CAPTION_COLUMN_MM, CAPTION_FONT_SIZE_PT, coverLines, coverRows, COVER_WIDTH_PT, EXCEL_FONT_NAME,
-  EXCEL_NORMAL_FONT, FRAME_HEIGHT_MM, frameRow, FRAMES_PER_PAGE, GAP_HEIGHT_MM, lastRowOfPage, MM_PER_INCH,
-  mmToColumnWidth, mmToPt, pageCountFor, PAGE_MARGIN_MM, photoAnchor, PHOTO_COLUMN_MM, ptToMm, ROWS_PER_FRAME,
+  EXCEL_NORMAL_FONT, FRAME_HEIGHT_MM, frameRow, FRAMES_PER_PAGE, GAP_HEIGHT_MM, lastRowOfPage,
+  mmToColumnWidth, mmToPt, pageCountFor, photoAnchor, PHOTO_COLUMN_MM, ptToMm, ROWS_PER_FRAME,
   SHEET_NAMES, TAIL_GAP_HEIGHT_MM,
 } from '../layout.js';
 import { captionText, coverContent } from '../text/caption.js';
+import { addJusuisoSheets, checkSeal, hideNumberWarnings } from '../jusuiso/excel-sheets.js';
+import { buildJusuisoPages } from '../jusuiso/pages.js';
 import { appDataCellTexts } from './app-data-sheet.js';
+import { pageSetup, protectText } from './common.js';
 
-const PAPER_SIZE_A4 = 9;
 const THIN = { style: 'thin' };
-// Excel は「_x0041_」の形を記号の番号と読むので、その形の文字が本文にあるときだけ目印を付けて守る
-const protectText = (text) => text.replace(/_x([0-9A-Fa-f]{4})_/g, '_x005F_x$1_');
 
-/** 報告書から Excel ファイルの中身(Uint8Array)を作る。 */
+/** 報告書から Excel ファイルの中身(Uint8Array)を作る。report.jusuiso があれば、表紙の次に受水槽の2ページを入れる。 */
 export async function buildExcel(ExcelJS, report, { company, printScale }) {
   checkJpegs(report.photos);
+  if (report.jusuiso) checkSeal(company.sealPng);
   const workbook = new ExcelJS.Workbook();
   workbook.creator = '写真報告書 iPad版(試作)';
   workbook.views = [{ x: 0, y: 0, width: 24000, height: 16000, activeTab: 0, firstSheet: 0, visibility: 'visible' }];
   const cover = coverContent(report, company);
   addCoverSheet(workbook, cover, printScale);
+  let front = null;
+  if (report.jusuiso) {
+    const pages = buildJusuisoPages(report, company, cover);
+    front = pages.front;
+    hideNumberWarnings(workbook, addJusuisoSheets(workbook, pages.models, { sealPng: company.sealPng, printScale }));
+  }
   addPhotoSheet(workbook, report, printScale);
-  addAppDataSheet(workbook, appDataCellTexts(report, cover));
+  addAppDataSheet(workbook, appDataCellTexts(report, cover, front));
   fixNormalFont(workbook);
   return new Uint8Array(await workbook.xlsx.writeBuffer());
 }
@@ -53,24 +60,6 @@ function fixNormalFont(workbook) {
       throw new Error('Excelの標準フォントを設定できませんでした(ExcelJSの版が変わっていないか確認してください)。');
     }
     zip.append(xml.replaceAll(marker, ''), { name: 'xl/styles.xml' });
-  };
-}
-
-/**
- * 印刷の設定。印刷範囲は A列の1行目から。
- * ExcelJS は列の $ だけを付けるので、行の $ はこちらで付ける(付けないと、動く範囲の指定になってしまう)。
- */
-function pageSetup(lastColumn, lastRow) {
-  const margin = PAGE_MARGIN_MM / MM_PER_INCH; // ExcelJS の余白はインチ
-  return {
-    paperSize: PAPER_SIZE_A4,
-    orientation: 'portrait',
-    margins: { left: margin, right: margin, top: margin, bottom: margin, header: 0, footer: 0 },
-    // 横は1ページに収める・縦は自動。別のPCで少し広く印刷されても、右の列が別のページに飛ばない
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
-    printArea: `A$1:${lastColumn}$${lastRow}`,
   };
 }
 
