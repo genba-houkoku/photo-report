@@ -1,7 +1,7 @@
 // Service Worker: アプリの部品を iPad に保管し、電波が無くても開けるようにする。
 // 部品を1つでも変えたら、ここと js/config.js の APP_VERSION を一緒に上げる(上げないと iPad に届かない)。
 
-const APP_VERSION = '0.0.9';
+const APP_VERSION = '0.1.0';
 
 // 同じ住所(GitHub Pages)に別のアプリや、このアプリの別の写しも置かれることがあるので、
 // 置き場所のフォルダまで名前に入れて、自分の保管分だけを片付ける
@@ -13,6 +13,8 @@ const PARTS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './css/jusuiso.css',
+  './css/photos.css',
   './css/style.css',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -39,22 +41,39 @@ const PARTS = [
   './js/photos/board.js',
   './js/photos/jpeg-segments.js',
   './js/photos/metadata.js',
+  './js/photos/order.js',
   './js/photos/resize.js',
   './js/photos/sample.js',
   './js/report.js',
+  './js/session.js',
   './js/share.js',
   './js/store/db.js',
   './js/store/draft.js',
+  './js/store/history.js',
   './js/text/caption.js',
   './js/text/filename.js',
   './js/text/wareki.js',
   './js/text/width.js',
+  './js/ui/blank-card.js',
+  './js/ui/busy.js',
+  './js/ui/card-tools.js',
   './js/ui/check-results.js',
   './js/ui/company-form.js',
+  './js/ui/controls.js',
+  './js/ui/cover-form.js',
   './js/ui/dom.js',
+  './js/ui/history-picker.js',
+  './js/ui/make-report.js',
+  './js/ui/messages.js',
+  './js/ui/new-report.js',
   './js/ui/outputs.js',
-  './js/ui/photo-cards.js',
+  './js/ui/photo-card.js',
+  './js/ui/photo-import.js',
+  './js/ui/photo-list.js',
+  './js/ui/photo-viewer.js',
   './js/ui/status.js',
+  './js/ui/summary.js',
+  './js/ui/undo.js',
   './js/ui/update-notice.js',
   './js/update.js',
   './vendor/exceljs.min.js',

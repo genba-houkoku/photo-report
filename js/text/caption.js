@@ -40,14 +40,24 @@ export function coverContent(report, company) {
   return {
     宛先: [...report.recipientLines.map(singleLine), '', ''].slice(0, 2),
     件名: [...(titles.length > 0 ? titles : ['']), REPORT_TITLE],
-    日付: [toWareki(report.reportDate, '報告日')],
+    日付: coverDateLines(report),
     社名: company.name,
     電話: company.tel,
   };
 }
 
-/** 写真の右の説明: 撮影日 / 工事名 / 【作業区分】 / 空行 / 状況 / 補足の各行。 */
+/** 表紙の日付。ふだんは報告日の1行、工期の形(startDate がある)なら【着工】【竣工】の2行。 */
+function coverDateLines({ startDate, reportDate }) {
+  if (!startDate) return [toWareki(reportDate, '報告日')];
+  return [`【着工】${toWareki(startDate, '着工日')}`, `【竣工】${toWareki(reportDate, '竣工日')}`];
+}
+
+/**
+ * 写真の右の説明: 撮影日 / 工事名 / 【作業区分】 / 空行 / 状況 / 補足の各行。
+ * 空欄の枠は何も書かない(撮影日・工事名も入れない。あとで手書きや Excel で書き込むため)。
+ */
 export function captionText(photo, constructionName) {
+  if (photo.blank) return '';
   return captionLines(photo, constructionName, toWareki(photo.date, '撮影日')).join('\n');
 }
 
@@ -60,6 +70,7 @@ function captionLines(photo, constructionName, dateText) {
 /** Excel で説明が枠からあふれそうなときの注意(目安の行数は PC版と同じ)。 */
 export function captionWarnings(report) {
   return report.photos.flatMap((photo, index) => {
+    if (photo.blank) return [];
     const total = captionLines(photo, report.constructionName, '撮影日')
       .reduce((sum, line) => sum + wrappedLineCount(line, CAPTION_CHARS_PER_LINE), 0);
     if (total <= CAPTION_MAX_LINES) return [];

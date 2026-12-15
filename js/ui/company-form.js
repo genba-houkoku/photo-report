@@ -3,6 +3,7 @@
 import { hasCompany, missingReportKeys, parseCompanyFile } from '../company.js';
 import { COMPANY_FILE_MAX_BYTES } from '../config.js';
 import { byId, element, showNotice } from './dom.js';
+import { askConfirm } from './messages.js';
 
 // 受水槽の報告書用の項目の名前と入力例。「社名」は紙で均等割り(枠いっぱいに字を広げる)になるので、株式会社などと分けて入れる
 const REPORT_FIELDS = [
@@ -52,7 +53,7 @@ export function connectCompanyForm({ getCompany: getter, usesJusuiso, notifyChan
     fileInput.value = ''; // 直したファイルを、同じ名前で選び直しても動くように
   });
   byId('remove-seal').addEventListener('click', async () => {
-    if (!window.confirm('社印を外しますか?\n\nもう一度入れるには、会社設定ファイルを読み込み直します。')) return;
+    if (!await askConfirm('社印を外しますか？\n\nもう一度入れるには、会社設定ファイルを読み込み直します。', '外す')) return;
     getCompany().sealPng = null;
     showSeal(null);
     notifyChange();
@@ -73,8 +74,8 @@ async function loadCompanyFile(file, applied) {
     return `「${file.name}」を読み込めませんでした。${error.message}${unchanged}`;
   }
   const company = getCompany();
-  if (hasCompany(company) && !window.confirm(`今の会社の設定(${company.name.trim() || '会社名なし'})を、ファイルの内容(${loaded.name || '会社名なし'})に全部置き換えますか?`
-    + `\n\n社印も${loaded.sealPng ? '入れ替わります' : '外れます(ファイルに社印が無いため)'}。`)) {
+  if (hasCompany(company) && !await askConfirm(`今の会社の設定(${company.name.trim() || '会社名なし'})を、ファイルの内容(${loaded.name || '会社名なし'})に全部置き換えますか？`
+    + `\n\n社印も${loaded.sealPng ? '入れ替わります' : '外れます(ファイルに社印が無いため)'}。`, '置き換える')) {
     showMessage('読み込みをやめました。今の会社の設定のままです。', '');
     return '';
   }
@@ -129,9 +130,13 @@ export function showCompanySummary(usesJusuiso) {
   const missing = usesJusuiso ? missingReportKeys(company) : [];
   byId('company-summary').textContent = `会社の設定: ${company.name.trim() || 'まだ入力されていません'}`
     + (missing.length > 0 ? `(受水槽の報告書用の「${missing.join('」「')}」がまだです)` : '');
+  // 設定は右の列の一番下に畳んであるので、会社名が空のあいだは、最初に見る表紙の欄でも知らせる
+  byId('company-guide').hidden = Boolean(company.name.trim());
 }
 
-/** 入れ忘れないよう、欄を開く。 */
+/** 入れ忘れないよう、畳んである欄を開いて見せる。 */
 export function openCompanySettings() {
+  byId('settings').open = true;
   byId('company-settings').open = true;
+  byId('company-settings').scrollIntoView({ block: 'start' });
 }

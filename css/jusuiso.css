@@ -1,0 +1,73 @@
+/* 受水槽清掃の報告書の入力欄・「設定と確認」(会社の設定など) */
+
+/* 付けるかどうかのチェック。見落とさないよう、文字ごと押せる大きめの枠にする */
+.jusuiso-toggle { display: flex; align-items: center; gap: 10px; min-height: 52px; margin-top: 12px; padding: 8px 12px; border: 1.5px solid var(--input-border); border-radius: 6px; background: #fff; font-weight: bold; cursor: pointer; }
+.jusuiso-toggle:has(input:checked) { border-color: var(--blue); background: #EEF4FD; }
+.jusuiso-toggle input { width: 26px; height: 26px; }
+.jusuiso-toggle + .note { margin-top: 4px; }
+.jusuiso-card { border: 2px solid var(--blue); }
+#jusuiso-body .note { margin: 8px 0; white-space: pre-line; font-size: 16px; }
+
+/* 形は受水槽と同じ。class の無いボタン(この水槽を全部〇 など)も同じ見た目にする */
+.fill-buttons button, .judgment { border: 1.5px solid var(--blue); border-radius: 6px; background: #fff; color: var(--blue); font: inherit; font-weight: bold; cursor: pointer; touch-action: manipulation; }
+
+/* 幅があれば2列、スマホでは1列。minmax(0, …) は、日付欄などが列を押し広げて横にはみ出すのを防ぐため */
+.field-grid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 12px; }
+/* 開始と終了のような短い欄は、スマホでも横に並べる(縦に長くなりすぎないように) */
+.field-grid.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field-grid.pairs input { padding-inline: 8px; }
+.field-grid .wide { grid-column: 1 / -1; }
+.field-grid .field { align-self: end; }
+@media (min-width: 600px) { .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+fieldset { min-width: 0; margin: 20px 0 0; padding: 4px 12px 12px; border: 1px solid var(--input-border); border-radius: 6px; }
+legend { padding: 0 6px; font-weight: bold; }
+.check-row { display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 0; }
+.check-row input[type="checkbox"] { width: 44px; height: 44px; }
+.check-row input[type="text"] { flex: 1; }
+
+/* ===== 折りたためる見出し ===== */
+.fold-section, .fold-tank { margin: 14px 0 0; padding: 0 14px 14px; border: 1px solid var(--border); border-radius: 6px; }
+.fold-section:not([open]), .fold-tank:not([open]) { padding-bottom: 0; }
+summary { cursor: pointer; font-weight: bold; overflow-wrap: anywhere; touch-action: manipulation; }
+.fold-section > summary, .fold-tank > summary, .settings > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 52px; list-style: none; }
+.fold-section > summary, .fold-tank > summary { margin: 0 -14px; padding: 8px 14px; border-radius: 6px; background: var(--bg); font-size: 17px; }
+:is(.fold-section, .fold-tank)[open] > summary { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; }
+/* 開く・閉じるの印。summary を flex にすると、標準の三角が出なくなるため。\FE0E は、iPad が絵文字の▶に替えるのを防ぐ印 */
+.fold-section > summary::before, .fold-tank > summary::before, .settings > summary::before { content: '▶\FE0E'; flex: none; width: 1.2em; color: var(--blue); }
+.fold-section[open] > summary::before, .fold-tank[open] > summary::before, .settings[open] > summary::before { content: '▼'; }
+:is(.fold-section, .fold-tank, .settings) > summary::-webkit-details-marker { display: none; }
+/* 「設定と確認」の中は、長い見出しが2行になっても、印の下にもぐらないようにする */
+.settings .fold-section > summary { display: block; padding-block: 13px; padding-left: calc(14px + 1.4em); text-indent: -1.4em; }
+.settings .fold-section > summary::before { display: inline-block; width: 1.4em; text-indent: 0; }
+/* 18項目を下まで送っても、どの水槽を入れているか分かるように、水槽の見出しを上の帯のすぐ下に残す */
+.fold-tank[open] > summary { position: sticky; z-index: 1; top: var(--top-bar-height); }
+/* 広い画面では、帯の下の右の列だけが流れる。-20px は、列の上の余白(style.css の padding-block)の分だけ上へ詰める */
+@media (min-width: 961px) { .fold-tank[open] > summary { top: -20px; } }
+.tank-number { font-weight: normal; }
+.empty-count { margin-left: auto; padding: 1px 8px; border-radius: 4px; background: var(--warn-bg); color: #5C4300; font-size: 16px; }
+.empty-count.done { background: var(--green-light); color: #1B5520; }
+
+/* ===== 判定(〇×△) ===== */
+.fill-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.fill-buttons button { min-height: 52px; padding: 8px 4px; }
+.judgment-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 12px; align-items: center; margin: 0; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.judgments { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.judgment { min-height: 50px; padding: 0; font-size: 24px; line-height: 1.2; }
+.judgment[data-value="━━"] { font-size: 18px; }
+@media (min-width: 600px) { .judgment-row { grid-template-columns: minmax(0, 1fr) min(400px, 60%); } }
+/* 選んだものは塗りつぶす。×と△は、見落とさないように色を変える */
+.judgment[aria-pressed="true"] { background: var(--blue); color: #fff; }
+.judgment[data-value="×"][aria-pressed="true"] { border-color: var(--red); background: var(--red); }
+.judgment[data-value="△"][aria-pressed="true"] { border-color: #8F5200; background: #8F5200; }
+
+/* ===== 設定と確認 ===== */
+.settings { padding-block: 8px; }
+.settings[open] { padding-bottom: 20px; }
+.settings p:not(.notice) { margin: 10px 0; }
+#seal-image { display: block; max-width: 160px; max-height: 160px; padding: 8px; border: 1px solid var(--border); background: #fff; }
+#check-results .card { margin: 10px 0; padding: 4px 12px; }
+#check-results summary { min-height: 44px; padding: 8px 0; }
+pre { max-height: 400px; margin: 0; padding: 12px; overflow: auto; background: var(--bg); font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: minmax(110px, 1fr) 3fr; gap: 4px 12px; margin: 12px 0; }
+dt { font-weight: bold; }
+dd { margin: 0; overflow-wrap: anywhere; }

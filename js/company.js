@@ -52,11 +52,11 @@ export function prepareCompany({ name, tel, report = {}, sealPng = null }, withJ
   };
   const errors = [];
   // 会社名が空のまま、お客様に渡してしまわないように止める
-  if (!company.name) errors.push('会社名が入力されていません。「2. 表紙」の「会社の設定」に入力してください。');
+  if (!company.name) errors.push('会社名が入力されていません。「設定と確認」の「会社の設定」に入力してください。');
   const missing = withJusuiso ? missingReportKeys(company) : [];
   if (missing.length > 0) {
     errors.push(`受水槽の報告書に入れる会社の「${missing.join('」「')}」が入力されていません。`
-      + '「2. 表紙」の「会社の設定」で、会社設定ファイルを読み込むか、入力してください。');
+      + '「設定と確認」の「会社の設定」で、会社設定ファイルを読み込むか、入力してください。');
   }
   return errors.length > 0 ? { errors, company: null } : { errors, company };
 }

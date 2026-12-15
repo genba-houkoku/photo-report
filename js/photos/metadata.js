@@ -22,6 +22,7 @@ export async function inspectPhoto(file, bytes, entrance, { ExifReader, subtle }
     lastModified: file.lastModified ? new Date(file.lastModified).toISOString() : '',
     sha256: '',
     shotDate: '',
+    shotDatetime: '',
     shotDateSource: '',
     xmp: '',
     board: null, // 電子小黒板の文字(小黒板の写真でなければ null のまま)
@@ -59,19 +60,42 @@ export async function sha256Hex(bytes, subtle) {
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** 撮影日時 → 更新日時 の順に探す(PC版 photo_processing.get_shot_datetime と同じ順)。 */
+/**
+ * 撮影日時 → 更新日時 の順に探す(PC版 photo_processing.get_shot_datetime と同じ順)。
+ * shotDatetime は撮影順に並べるための "YYYY-MM-DDTHH:MM:SS"。時刻まで読めないときは '' にして、日付だけ使う。
+ */
 export function findShotDate(groups) {
   const candidates = [['DateTimeOriginal', '撮影日時'], ['DateTime', '更新日時(撮影日時が無いため)']];
   for (const [tagName, source] of candidates) {
     const tag = groups.exif?.[tagName];
     const raw = Array.isArray(tag?.value) ? tag.value[0] : tag?.value;
-    const match = /^(\d{4}):(\d{2}):(\d{2})/.exec(String(raw ?? ''));
-    // 「0000:00:00」のような壊れた日時は使わず、次の候補を試す
-    if (match && match[1] !== '0000' && match[2] !== '00' && match[3] !== '00') {
-      return { shotDate: `${match[1]}-${match[2]}-${match[3]}`, shotDateSource: source };
-    }
+    const text = String(raw ?? '').trim().replace(/^\0+|\0+$/g, ''); // カメラによっては末尾に空の文字が付く
+    const shotDate = dateIn(text);
+    // 「0000:00:00」や2月30日のような壊れた日時は使わず、次の候補を試す
+    if (shotDate) return { shotDate, shotDatetime: datetimeIn(text, shotDate), shotDateSource: source };
   }
-  return { shotDate: '', shotDateSource: '' };
+  return { shotDate: '', shotDatetime: '', shotDateSource: '' };
+}
+
+const twoDigits = (text) => text.padStart(2, '0');
+
+function dateIn(text) {
+  const match = /^(\d{4}):(\d{1,2}):(\d{1,2})/.exec(text);
+  if (!match) return '';
+  const [year, month, day] = match.slice(1).map(Number);
+  // 組み立てて読み戻す(無い日は別の日にずれるので見つかる)。0〜99年は1900年代に読み替えられるので、ここで外れる
+  const check = new Date(Date.UTC(year, month - 1, day));
+  const exists = check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+  return exists ? `${match[1]}-${twoDigits(match[2])}-${twoDigits(match[3])}` : '';
+}
+
+/** 文字全体が日時の形のときだけ、時刻まで付けて返す。余計な文字が付いたものは、時刻も信用できないので使わない。 */
+function datetimeIn(text, shotDate) {
+  const match = /^\d{4}:\d{1,2}:\d{1,2}\s+(\d{1,2}):(\d{1,2}):(\d{1,2})$/.exec(text);
+  if (!match) return '';
+  const [hour, minute, second] = match.slice(1);
+  if (Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) return '';
+  return `${shotDate}T${[hour, minute, second].map(twoDigits).join(':')}`;
 }
 
 /** 組(exif・xmp・iptc など)ごとの情報を、{ group, name, text } の一覧にする。 */

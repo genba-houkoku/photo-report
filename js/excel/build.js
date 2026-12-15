@@ -2,7 +2,7 @@
 // ExcelJS は引数で受け取る(画面では window.ExcelJS、自動テストでは node の部品を使うため)。
 
 import {
-  CAPTION_COLUMN_MM, CAPTION_FONT_SIZE_PT, coverLines, coverRows, COVER_WIDTH_PT, EXCEL_FONT_NAME,
+  CAPTION_COLUMN_MM, CAPTION_FONT_SIZE_PT, coverColumnWidths, coverLines, coverRows, EXCEL_FONT_NAME,
   EXCEL_NORMAL_FONT, FRAME_HEIGHT_MM, frameRow, FRAMES_PER_PAGE, GAP_HEIGHT_MM, lastRowOfPage,
   mmToColumnWidth, mmToPt, pageCountFor, photoAnchor, PHOTO_COLUMN_MM, ptToMm, ROWS_PER_FRAME,
   SHEET_NAMES, TAIL_GAP_HEIGHT_MM,
@@ -38,7 +38,8 @@ export async function buildExcel(ExcelJS, report, { company, printScale }) {
 
 /** 壊れた写真を入れると「開けない Excel」になるので、作る前に止める。 */
 function checkJpegs(photos) {
-  photos.forEach(({ jpeg }, index) => {
+  photos.forEach(({ blank, jpeg }, index) => {
+    if (blank) return; // 空欄の枠には写真が無い
     if (!(jpeg instanceof Uint8Array) || jpeg.length < 4 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8) {
       throw new Error(`${index + 1}枚目の写真が壊れています。削除して、もう一度選んでください。`);
     }
@@ -66,14 +67,19 @@ function fixNormalFont(workbook) {
 function addCoverSheet(workbook, cover, printScale) {
   const lines = coverLines(cover);
   const { heights, textRows } = coverRows(lines, printScale.y);
+  const widths = coverColumnWidths(lines); // ふだんは1列。日付が2行のときだけ、書き始めをそろえるために2列
   const sheet = workbook.addWorksheet(SHEET_NAMES.cover, {
     views: [{ showGridLines: false }], // 画面でも印刷に近い見た目にする
-    pageSetup: pageSetup('A', heights.length),
+    pageSetup: pageSetup(widths.length === 1 ? 'A' : 'B', heights.length),
   });
-  sheet.getColumn(1).width = mmToColumnWidth(ptToMm(COVER_WIDTH_PT) / printScale.x);
+  widths.forEach((width, index) => { sheet.getColumn(index + 1).width = mmToColumnWidth(ptToMm(width) / printScale.x); });
   heights.forEach((height, index) => { sheet.getRow(index + 1).height = height; });
   lines.forEach((line, index) => {
-    const cell = sheet.getCell(textRows[index], 1);
+    const row = textRows[index];
+    // 日付2行のときの日付だけは2列目に左揃えで書く。1列目には何も置かない(PC版の読み込みが、行の1つ目の文字を読むため)
+    const isDateLeft = line.align === 'left';
+    if (!isDateLeft && widths.length > 1) sheet.mergeCells(row, 1, row, widths.length);
+    const cell = sheet.getCell(row, isDateLeft ? 2 : 1);
     cell.value = protectText(line.text);
     cell.numFmt = '@'; // 「10/10」などが日付に化けないように
     cell.font = { name: EXCEL_FONT_NAME, size: line.size, bold: line.bold };
@@ -103,7 +109,7 @@ function addPhotoSheet(workbook, report, printScale) {
       sheet.getRow(frameNumber * ROWS_PER_FRAME).addPageBreak();
     }
   }
-  // 罫線は写真のある枠だけ。最後のページの余った枠は、PC版と同じく線も出さない
+  // 罫線は写真と空欄の枠だけ。最後のページの余った枠は、PC版と同じく線も出さない
   report.photos.forEach((photo, index) => {
     const frameNumber = index + 1;
     const photoCell = sheet.getCell(frameRow(frameNumber), 1);
@@ -112,8 +118,9 @@ function addPhotoSheet(workbook, report, printScale) {
       cell.border = { left: THIN, right: THIN, top: THIN, bottom: THIN };
       cell.font = { name: EXCEL_FONT_NAME, size: CAPTION_FONT_SIZE_PT };
     }
-    captionCell.value = protectText(captionText(photo, report.constructionName));
     captionCell.alignment = { horizontal: 'left', vertical: 'top', wrapText: true };
+    if (photo.blank) return; // 空欄は枠線と書式だけ(あとで Excel で書き込んだとき、ほかの説明と同じ字になる)
+    captionCell.value = protectText(captionText(photo, report.constructionName));
     const imageId = workbook.addImage({ buffer: photo.jpeg, extension: 'jpeg' });
     sheet.addImage(imageId, photoAnchor(frameNumber, photo.width, photo.height, printScale));
   });

@@ -1,0 +1,125 @@
+/* 写真の操作・写真0枚の枠・写真カード・空欄の枠・拡大表示 */
+
+/* ===== 写真0枚のとき ===== */
+.empty-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px 20px;
+  border: 2.5px dashed #8DB0EA;
+  border-radius: 10px;
+  background: #F7F9FC;
+  text-align: center;
+}
+.plus-circle { display: flex; align-items: center; justify-content: center; width: 72px; height: 72px; border-radius: 50%; background: var(--blue-light); color: var(--blue); font-size: 40px; }
+.drop-title { margin: 4px 0; font-size: 22px; font-weight: bold; }
+.empty-drop .button { width: min(100%, 420px); min-height: 52px; }
+.empty-drop .button.primary { font-size: 17px; }
+.drop-notes { margin: 8px 0 0; padding: 12px 18px; border: 1px solid var(--border); border-radius: 6px; background: #fff; list-style: none; font-size: 15px; text-align: left; }
+.drop-notes li { display: flex; } /* 2行目が「・」の下にもぐらないように */
+.drop-notes li::before { content: "・"; }
+
+/* ===== 写真の操作 ===== */
+.photo-tools { display: flex; flex-direction: column; gap: 10px; }
+
+/* ページの区切り「1ページ目（2枚目の紙）」 */
+.page-divider { display: flex; align-items: center; gap: 12px; margin: 14px 0 10px; color: var(--sub-text); font-size: 15px; }
+.page-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.page-divider:first-child { margin-top: 0; }
+
+/* ===== 写真1枚ごとのカード ===== */
+.photo-card {
+  display: grid;
+  grid-template-columns: 48px 180px minmax(0, 1fr) auto;
+  grid-template-areas: "move move move move" "badge thumb fields delete";
+  column-gap: 16px;
+  align-items: start;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.photo-card.missing-date { border: 2px solid var(--warn-border); background: #FFFDF4; }
+.photo-card.flash { animation: flash 0.6s ease-in-out 3; }
+@keyframes flash { 50% { box-shadow: 0 0 0 5px var(--warn-border); } }
+
+/* 置き場所は、幅ごとの grid-template-areas で決める */
+.number-badge { grid-area: badge; }
+.thumb, .blank-box { grid-area: thumb; }
+.photo-fields, .blank-body { grid-area: fields; }
+.photo-card .delete-button { grid-area: delete; min-height: 46px; }
+.move-row { grid-area: move; }
+
+.number-badge { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; padding: 0; border: none; border-radius: 50%; background: var(--blue); color: #fff; font: inherit; font-size: 19px; font-weight: bold; cursor: pointer; touch-action: manipulation; }
+/* 番号を押したときだけ、カードの上に開く(番号の下の細い所では、欄もボタンも小さくなりすぎるため) */
+.move-row { display: grid; margin-bottom: 12px; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 10px; align-items: end; padding: 12px; border-radius: 6px; background: var(--blue-light); }
+.move-row .label { display: block; margin-bottom: 4px; }
+.move-row .number-input { max-width: 160px; font-size: 18px; text-align: center; }
+.number-error { grid-column: 1 / -1; margin: 0; color: var(--red); font-weight: bold; }
+
+.thumb { min-width: 0; margin: 0; }
+.thumb-frame { position: relative; }
+.thumbnail-button { display: block; font: inherit; width: 100%; padding: 0; border: none; border-radius: 4px; background: #E9ECF1; cursor: zoom-in; touch-action: manipulation; }
+.thumbnail { display: block; width: 100%; height: 135px; border-radius: 4px; object-fit: contain; }
+.thumb figcaption { margin-top: 4px; overflow: hidden; color: var(--sub-text); font-size: 14px; white-space: nowrap; text-overflow: ellipsis; }
+.photo-missing { margin: 0; padding: 12px; border: 1px solid var(--red); border-radius: 4px; background: var(--red-light); color: var(--red-dark); font-weight: bold; }
+/* 回転は写真の左上と右上に分けて重ねる(下に並べるとカードが高くなり、2つを寄せると手袋で押し間違えるため) */
+.rotate-button { position: absolute; top: 4px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--input-border); border-radius: 6px; background: rgba(255, 255, 255, 0.92); color: var(--text); font-family: inherit; font-size: 22px; line-height: 1; cursor: pointer; touch-action: manipulation; }
+.rotate-button:nth-last-child(2) { left: 4px; }
+.rotate-button:last-child { right: 4px; }
+.rotate-button:active { background: var(--blue-light); }
+
+.photo-fields { min-width: 0; }
+.photo-fields .field { margin-top: 0; }
+.photo-fields .label { white-space: nowrap; }
+.field-row { display: grid; grid-template-columns: minmax(165px, 0.9fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.auto-badge { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 4px; background: var(--green-light); color: var(--green); font-size: 13px; white-space: nowrap; }
+.missing-date .date-input { background: var(--warn-bg); border-color: var(--warn-border); }
+.date-hint { display: block; margin-top: 2px; color: var(--warn-text); font-size: 14px; font-weight: bold; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.photo-fields .details-field { margin-top: 10px; }
+
+/* ===== 空欄の枠(写真・説明なし) ===== */
+.photo-card.blank-card { border: 2px dashed #7C8591; background: #EEF0F3; }
+.blank-box { display: flex; align-items: center; justify-content: center; height: 110px; border: 2px dashed #7C8591; border-radius: 4px; background: #fff; color: #4A525C; font-size: 22px; font-weight: bold; letter-spacing: 0.2em; }
+.blank-body { align-self: center; min-width: 0; }
+.blank-title { margin: 0 0 6px; color: #3A414A; font-size: 18px; font-weight: bold; }
+.blank-body .note { color: #4A525C; }
+
+/* ===== 写真の拡大 ===== */
+.photo-viewer { max-width: 96vw; max-height: 96dvh; padding: 56px 12px 8px; border: none; border-radius: 12px; cursor: zoom-out; }
+.photo-viewer::backdrop { background: rgba(31, 35, 40, 0.7); }
+.photo-viewer img { display: block; max-width: calc(96vw - 24px); max-height: calc(96dvh - 110px); margin: 0 auto; }
+.photo-viewer .note { margin-top: 6px; text-align: center; overflow-wrap: anywhere; }
+
+/* ===== 幅が狭いとき ===== */
+@media (min-width: 1241px) {
+  .field-row .label { font-size: 14px; line-height: 24px; } /* 3つ横に並べるときだけ。見出しが2行に折れると、欄の高さがそろわないため */
+}
+@media (max-width: 1240px) {
+  /* 削除は写真の下の空きに置く(右に置くとカードが高くなり、よく使うボタンにも近づくため) */
+  .photo-card {
+    grid-template-columns: 48px 180px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "move move move" "badge thumb fields" "delete delete fields";
+  }
+  .photo-card .delete-button { align-self: end; justify-self: start; margin-top: 16px; }
+  .field-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .title-field { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .photo-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "move move" "badge thumb" "fields fields" "delete delete";
+    padding: 12px;
+  }
+  .photo-card .delete-button { justify-self: end; margin-top: 20px; }
+  .thumbnail { height: 200px; }
+  .blank-box { height: 64px; }
+  .photo-fields, .blank-body { margin-top: 8px; }
+  .field-row { grid-template-columns: minmax(0, 1fr); }
+}

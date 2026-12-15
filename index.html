@@ -6,140 +6,253 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#0b3d5c">
+  <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-title" content="写真報告書">
-  <title>写真報告書(試作)</title>
+  <title>写真報告書をつくる</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="stylesheet" href="./css/style.css">
+  <link rel="stylesheet" href="./css/photos.css">
+  <link rel="stylesheet" href="./css/jusuiso.css">
   <script src="./vendor/exceljs.min.js" defer></script>
   <script src="./vendor/pdf-lib.min.js" defer></script>
   <script src="./vendor/exif-reader.js" defer></script>
   <script type="module" src="./js/main.js"></script>
 </head>
 <body>
-  <header>
-    <h1>写真報告書 <small id="version"></small></h1>
-    <p id="save-state" role="status">読み込んでいます…</p>
-  </header>
-
-  <main>
+  <!-- 上の帯: 作るボタンと、保存できていない知らせは、下へ送っても常に見えるようにする -->
+  <div id="top-bar" class="top-bar">
+    <header class="app-header">
+      <div class="app-title">
+        <h1>写真報告書をつくる</h1>
+        <p class="sub"><span id="save-state" role="status">読み込んでいます…</span> <span id="version" class="version"></span></p>
+      </div>
+      <!-- 始まるまでは押せない(押せるかどうかは、そのあと ui/controls.js が決める) -->
+      <div class="header-actions">
+        <button id="undo" type="button" class="button outline large" disabled>元に戻す</button>
+        <button id="new-report" type="button" class="button outline large" disabled>新規作成</button>
+        <button id="make-excel" type="button" class="button primary large" disabled><span>Excelを</span><span>作る</span></button>
+        <button id="make-pdf" type="button" class="button primary large" disabled><span>PDFを</span><span>作る</span></button>
+      </div>
+    </header>
     <p id="save-error" class="notice error" role="alert" hidden></p>
+    <!-- お知らせ・注意・誤りは ui/messages.js が1つずつ出す。すぐ消えるものは、下の中身が動かないように重ねて出す -->
+    <div id="message-area" class="message-area" aria-live="polite"></div>
+    <div id="passing-area" class="message-area passing-area" aria-live="polite"></div>
+  </div>
+
+  <div class="notices">
     <p id="install-guide" class="notice warning" hidden>ホーム画面に追加してから使ってください。Safariの共有ボタン →「ホーム画面に追加」。このままの画面で入れた内容は、ホーム画面のアプリには引き継がれません。</p>
     <p id="offline" class="notice" hidden>電波がありません。このまま入力・作成できます。</p>
-    <div id="update" class="notice warning" hidden>
+    <div id="update" class="notice warning notice-row" hidden>
       <p>新しい版があります。</p>
-      <button id="apply-update" type="button" data-busy-lock>今すぐ更新</button>
+      <button id="apply-update" type="button" class="button primary">今すぐ更新</button>
     </div>
     <!-- 部品を読み込めず、アプリが始まらないときの案内。プログラムが動かなくても出るように、CSS だけで15秒後に表示する -->
     <p id="boot-help" class="notice error">アプリを読み込めていません。電波のある所で <a href="./">もう一度開く</a> を押してください。前に入れた内容は消えません。</p>
     <div id="recovery" class="notice error" role="alert" hidden>
       <p id="recovery-message"></p>
       <div class="buttons">
-        <button id="retry-restore" type="button" class="primary">もう一度開く</button>
-        <button id="start-without-saving" type="button">保存しないで使う</button>
+        <button id="retry-restore" type="button" class="button primary">もう一度開く</button>
+        <button id="start-without-saving" type="button" class="button outline">保存しないで使う</button>
       </div>
     </div>
-    <!-- 前回の入力を戻し終わるまで触れなくする(先に書いた文字が、戻した内容で消えないように) -->
-    <div id="workspace" inert>
+  </div>
 
-    <div class="buttons">
-      <button id="new-report" type="button" data-busy-lock>新規作成(今の入力を消す)</button>
-    </div>
-    <p id="new-message" class="notice" role="status" hidden></p>
-
-    <section>
-      <h2>1. 写真を選ぶ</h2>
-      <div class="buttons">
-        <button id="pick-photo-app" type="button" class="primary" data-busy-lock>写真アプリから</button>
-        <button id="pick-files" type="button" class="primary" data-busy-lock>ファイルから</button>
-      </div>
-      <input id="input-photo-app" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="写真アプリから選ぶ">
-      <input id="input-files" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="ファイルから選ぶ">
-      <p id="photo-message" class="notice" role="status" hidden></p>
-      <details class="folded">
-        <summary>受け取り方を変えて比べる</summary>
-        <label class="field">「写真アプリから」の受け取り方<select id="accept-photo-app"></select></label>
-        <label class="field">「ファイルから」の受け取り方<select id="accept-files"></select></label>
-      </details>
-      <h3>写真を調べた結果</h3>
-      <p>元の写真は読むだけで、書き換えません。この結果は、閉じると消えます。</p>
-      <div id="check-results"></div>
-      <button id="copy-results" type="button" disabled>確認結果をコピー</button>
-      <p>撮影場所や工事名が入っていることがあります。貼り付ける先に気を付けてください。</p>
-      <p id="copy-message" class="notice" role="status" hidden></p>
-    </section>
-
-    <section>
-      <h2>2. 表紙</h2>
-      <label class="field">宛先 1行目<input id="recipient-1" type="text" autocomplete="off" placeholder="例: 一般社団法人　サンプル振興協会"></label>
-      <label class="field">宛先 2行目(なくてもよい)<input id="recipient-2" type="text" autocomplete="off" placeholder="例: 盛岡サンプルセンター　御中"></label>
-      <label class="field">工事名 1行目<input id="construction-1" type="text" autocomplete="off"></label>
-      <label class="field">工事名 2行目(なくてもよい)<input id="construction-2" type="text" autocomplete="off"></label>
-      <label class="field">報告日<input id="report-date" type="date"></label>
-      <details id="company-settings" class="folded">
-        <summary id="company-summary">会社の設定</summary>
-        <p>一度入れると、このiPadが覚えます。新規作成でも消えません。外へは送りません。</p>
-        <h3>まとめて入れる</h3>
-        <p>会社のパソコンで作った「会社設定ファイル」を選ぶと、下の欄と社印が全部入ります。</p>
-        <button id="pick-company-file" type="button" class="primary" data-busy-lock>会社設定ファイルを読み込む</button>
-        <input id="input-company-file" class="visually-hidden" type="file" accept=".json,application/json" tabindex="-1" aria-label="会社設定ファイルを選ぶ">
-        <p id="company-message" class="notice" role="status" hidden></p>
-        <h3>表紙の右下に入る会社</h3>
-        <label class="field">会社名<input id="company-name" type="text" autocomplete="off" placeholder="例: 株式会社サンプル"></label>
-        <label class="field">電話番号(℡は自動で付きます)<input id="company-tel" type="text" autocomplete="off" placeholder="例: 000-000-0000"></label>
-        <h3>受水槽清掃の報告書に入る会社</h3>
-        <p>受水槽清掃の報告書を付けるときだけ使います。社名・住所・代表者が空だと作れません。</p>
-        <div id="company-report-fields" class="field-grid"></div>
-        <h3>社印</h3>
-        <p id="seal-none">入っていません。社印は、会社設定ファイルからだけ入れられます。</p>
-        <div id="seal-preview" hidden>
-          <img id="seal-image" alt="入っている社印">
-          <div class="delete-row"><button id="remove-seal" type="button" class="danger" data-busy-lock>社印を外す</button></div>
+  <!-- 前回の入力を戻し終わるまで触れなくする(先に書いた文字が、戻した内容で消えないように) -->
+  <main id="workspace" class="layout" inert>
+    <!-- ===== 左の列 ===== -->
+    <aside class="side">
+      <section class="card">
+        <h2>表紙</h2>
+        <label class="jusuiso-toggle"><input id="jusuiso-enabled" type="checkbox"><span>受水槽清掃の報告書を付ける</span></label>
+        <p class="note">付けると、表紙の後に「報告書」「点検結果」の2ページが入ります。切っても、入れた内容は消えません</p>
+        <div id="company-guide" class="warning-box" hidden>
+          <p>表紙に入る会社名がまだ入っていません。最初に1回だけ入れてください。</p>
+          <button id="open-company" type="button" class="button outline">会社の設定を開く</button>
         </div>
+        <div class="field">
+          <div class="label-row">
+            <label class="label" for="recipient-1">宛先（1行目）</label>
+            <button id="recipient-history" type="button" class="chip" aria-label="宛先を履歴から選ぶ">履歴</button>
+          </div>
+          <input id="recipient-1" type="text" autocomplete="off" placeholder="例: 一般社団法人　サンプル振興協会">
+        </div>
+        <label class="field"><span class="label">宛先（2行目）</span><input id="recipient-2" type="text" autocomplete="off" placeholder="例: 盛岡サンプルセンター　御中"></label>
+        <label class="field"><span class="label">工事名（1行目）</span><input id="construction-1" type="text" autocomplete="off"></label>
+        <label class="field"><span class="label">工事名（2行目・長いときだけ）</span><input id="construction-2" type="text" autocomplete="off"></label>
+        <!-- 表紙の日付: いつもは報告日1行。工期が長いときは【着工】【竣工】の2行にできる -->
+        <div class="field" role="radiogroup" aria-label="表紙の日付">
+          <span class="label">表紙の日付</span>
+          <div class="date-mode">
+            <label><input type="radio" name="date-mode" value="report" checked> 報告日</label>
+            <label><input type="radio" name="date-mode" value="period"> 着工・竣工</label>
+          </div>
+        </div>
+        <label id="report-date-field" class="field"><span class="label">報告日</span><input id="report-date" type="date"></label>
+        <div id="period-fields" hidden>
+          <label class="field"><span class="label">着工日</span><input id="start-date" type="date"></label>
+          <label class="field"><span class="label">竣工日</span><input id="end-date" type="date"></label>
+          <p class="note">表紙は「【着工】令和○年○月○日／【竣工】令和○年○月○日」の2行になります。ファイル名の日付は竣工日です。</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>仕上がり</h2>
+        <div class="stats">
+          <div class="stat"><span class="stat-label">写真</span><strong id="stat-photos">0枚</strong></div>
+          <div class="stat"><span id="stat-pages-label" class="stat-label">表紙のみ</span><strong id="stat-pages">1ページ</strong></div>
+        </div>
+        <div id="missing-dates" class="warning-box" hidden>
+          <p id="missing-dates-text"></p>
+          <div id="missing-dates-buttons" class="number-buttons"></div>
+        </div>
+        <div id="outputs"></div>
+      </section>
+
+      <!-- 写真の操作(写真か空欄があるときだけ出す) -->
+      <section id="photo-tools" class="card photo-tools" aria-labelledby="photo-tools-title" hidden>
+        <h2 id="photo-tools-title">写真</h2>
+        <button type="button" class="button primary" data-entrance="photoApp">＋ 写真を追加（写真アプリ）</button>
+        <button type="button" class="button primary" data-entrance="files">＋ 写真を追加（ファイル）</button>
+        <button id="add-blank" type="button" class="button outline">＋ 空欄を追加</button>
+        <button id="sort-by-shot" type="button" class="button outline">撮影順に並べ替え</button>
+        <p class="note">番号を押すと移動先の番号を打てます。「空欄を追加」は写真・説明の無い枠（Excelでは枠線だけ）を最後に足します</p>
+      </section>
+      <button id="go-settings" type="button" class="link-button">設定と確認へ ↓</button>
+    </aside>
+
+    <!-- ===== 右の列(受水槽の入力・写真・設定と確認) ===== -->
+    <div id="main-column" class="main-column">
+      <section id="jusuiso-card" class="card jusuiso-card" aria-labelledby="jusuiso-title" hidden>
+        <h2 id="jusuiso-title">受水槽清掃の報告書</h2>
+        <p class="note">表紙の後に入る「報告書」「点検結果」の2ページの中身です。宛先と報告日は表紙の欄が使われます。見出しを押すと畳めます。</p>
+        <div id="jusuiso-body" hidden></div>
+      </section>
+
+      <section id="photos-area" class="photos-area" aria-label="写真">
+        <!-- 写真0枚のとき -->
+        <div id="empty-drop" class="empty-drop">
+          <div class="plus-circle" aria-hidden="true">＋</div>
+          <p class="drop-title">現場の写真をまとめて選ぶ</p>
+          <button type="button" class="button primary" data-entrance="photoApp"><span>写真アプリから選ぶ</span><span>（何枚でもまとめて選べます）</span></button>
+          <button type="button" class="button primary" data-entrance="files">ファイルから選ぶ</button>
+          <button id="add-blank-empty" type="button" class="button outline"><span>＋ 空欄の枠を追加</span><span>（写真はあとでExcelで貼る）</span></button>
+          <ul class="drop-notes">
+            <li>撮影した順に自動で並びます（あとで入れ替えもできます）</li>
+            <li>撮影日と、電子小黒板の文字は写真から自動で入ります</li>
+            <li>iPhoneの写真（HEIC）もそのまま使えます</li>
+            <li>1ページに3枚ずつ並べます</li>
+          </ul>
+        </div>
+        <div id="photo-list" class="photo-list"></div>
+      </section>
+
+      <!-- ふだんは使わないものを、まとめて畳んでおく -->
+      <details id="settings" class="card settings">
+        <summary><h2>設定と確認</h2></summary>
+
+        <details id="company-settings" class="fold-section">
+          <summary id="company-summary">会社の設定</summary>
+          <p>一度入れると、このiPadが覚えます。新規作成でも消えません。外へは送りません。</p>
+          <h3>まとめて入れる</h3>
+          <p>会社のパソコンで作った「会社設定ファイル」を選ぶと、下の欄と社印が全部入ります。</p>
+          <button id="pick-company-file" type="button" class="button primary" data-busy-lock>会社設定ファイルを読み込む</button>
+          <input id="input-company-file" class="visually-hidden" type="file" accept=".json,application/json" tabindex="-1" aria-label="会社設定ファイルを選ぶ">
+          <p id="company-message" class="notice" role="status" hidden></p>
+          <h3>表紙の右下に入る会社</h3>
+          <label class="field">会社名<input id="company-name" type="text" autocomplete="off" placeholder="例: 株式会社サンプル"></label>
+          <label class="field">電話番号(℡は自動で付きます)<input id="company-tel" type="text" autocomplete="off" placeholder="例: 000-000-0000"></label>
+          <h3>受水槽清掃の報告書に入る会社</h3>
+          <p>受水槽清掃の報告書を付けるときだけ使います。社名・住所・代表者が空だと作れません。</p>
+          <div id="company-report-fields" class="field-grid"></div>
+          <h3>社印</h3>
+          <p id="seal-none">入っていません。社印は、会社設定ファイルからだけ入れられます。</p>
+          <div id="seal-preview" hidden>
+            <img id="seal-image" alt="入っている社印">
+            <div class="delete-row"><button id="remove-seal" type="button" class="button danger" data-busy-lock>社印を外す</button></div>
+          </div>
+        </details>
+
+        <details class="fold-section">
+          <summary>写真を調べた結果</summary>
+          <p>元の写真は読むだけで、書き換えません。この結果は、閉じると消えます。</p>
+          <div id="check-results"></div>
+          <button id="copy-results" type="button" class="button outline" disabled>確認結果をコピー</button>
+          <p>撮影場所や工事名が入っていることがあります。貼り付ける先に気を付けてください。</p>
+          <p id="copy-message" class="notice" role="status" hidden></p>
+        </details>
+
+        <details class="fold-section">
+          <summary>受け取り方を変えて比べる</summary>
+          <label class="field">「写真アプリから」の受け取り方<select id="accept-photo-app"></select></label>
+          <label class="field">「ファイルから」の受け取り方<select id="accept-files"></select></label>
+        </details>
+
+        <details class="fold-section">
+          <summary>印刷の大きさの補正(Excelだけ)</summary>
+          <p>印刷した長さ ÷ 狙いの長さ。最初の値は会社のパソコンで測ったものです。印刷してずれたときだけ変えます。</p>
+          <label class="field">横<input id="scale-x" type="number" inputmode="decimal" step="0.001" min="0.8" max="1.25"></label>
+          <label class="field">縦<input id="scale-y" type="number" inputmode="decimal" step="0.001" min="0.8" max="1.25"></label>
+        </details>
+
+        <details class="fold-section">
+          <summary>見本で作る</summary>
+          <p>写真が無くても、架空の見本で試せます(入力中の内容は変わりません)。</p>
+          <div class="buttons">
+            <button id="sample-excel" type="button" class="button outline" data-busy-lock>見本でExcelを作る</button>
+            <button id="sample-pdf" type="button" class="button outline" data-busy-lock>見本でPDFを作る</button>
+          </div>
+        </details>
+
+        <details class="fold-section">
+          <summary>アプリの状態</summary>
+          <dl id="status"></dl>
+          <button id="refresh-status" type="button" class="button outline">もう一度調べる</button>
+        </details>
       </details>
-    </section>
-
-    <section>
-      <h2>受水槽清掃の報告書</h2>
-      <label class="switch"><input id="jusuiso-enabled" type="checkbox">受水槽清掃の報告書を付ける</label>
-      <p>付けると、表紙の次に「報告書」「点検結果」の2ページが入ります。切っても、入れた内容は消えません。</p>
-      <div id="jusuiso-body" hidden></div>
-    </section>
-
-    <section>
-      <h2>3. 写真の説明 <small id="photo-count"></small></h2>
-      <div id="photo-cards"></div>
-    </section>
-
-    <section>
-      <h2>4. 作って共有する</h2>
-      <details class="folded">
-        <summary>印刷の大きさの補正(Excelだけ)</summary>
-        <p>印刷した長さ ÷ 狙いの長さ。最初の値は会社のパソコンで測ったものです。印刷してずれたときだけ変えます。</p>
-        <label class="field">横<input id="scale-x" type="number" inputmode="decimal" step="0.001" min="0.8" max="1.25"></label>
-        <label class="field">縦<input id="scale-y" type="number" inputmode="decimal" step="0.001" min="0.8" max="1.25"></label>
-      </details>
-      <div class="buttons">
-        <button id="make-excel" type="button" class="primary" data-busy-lock>Excelを作る</button>
-        <button id="make-pdf" type="button" class="primary" data-busy-lock>PDFを作る</button>
-      </div>
-      <p>写真が無くても、架空の見本で試せます(入力中の内容は変わりません)。</p>
-      <div class="buttons">
-        <button id="sample-excel" type="button" data-busy-lock>見本でExcelを作る</button>
-        <button id="sample-pdf" type="button" data-busy-lock>見本でPDFを作る</button>
-      </div>
-      <p id="make-message" class="notice" role="status" hidden></p>
-      <div id="outputs"></div>
-    </section>
-
-    <section>
-      <h2>状態</h2>
-      <dl id="status"></dl>
-      <button id="refresh-status" type="button">もう一度調べる</button>
-    </section>
     </div>
   </main>
+
+  <input id="input-photo-app" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="写真アプリから選ぶ">
+  <input id="input-files" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="ファイルから選ぶ">
+
+  <!-- 写真を押したときの拡大 -->
+  <dialog id="photo-viewer" class="photo-viewer" aria-label="写真の拡大表示">
+    <button type="button" class="dialog-close" aria-label="閉じる">×</button>
+    <img id="photo-viewer-image" alt="">
+    <p id="photo-viewer-caption" class="note"></p>
+  </dialog>
+
+  <!-- 宛先・作業区分を、前に使ったものから選ぶ -->
+  <dialog id="history-dialog" class="dialog" aria-labelledby="history-title">
+    <button type="button" class="dialog-close" aria-label="閉じる">×</button>
+    <h2 id="history-title" class="dialog-title"></h2>
+    <div id="history-choices" class="history-choices"></div>
+    <button id="history-cancel" type="button" class="button outline">やめる</button>
+  </dialog>
+
+  <!-- できあがり(中身は ui/outputs.js が入れる) -->
+  <dialog id="done-dialog" class="dialog" aria-labelledby="done-title">
+    <button type="button" class="dialog-close" aria-label="閉じる">×</button>
+    <div class="done-check" aria-hidden="true">✓</div>
+    <h2 id="done-title" class="dialog-title"></h2>
+    <div class="file-box">
+      <div id="done-file-name" class="file-name"></div>
+      <div id="done-pages" class="note"></div>
+    </div>
+    <div id="done-body"></div>
+    <button id="start-next" type="button" class="link-button">続けて別の報告書を作る</button>
+  </dialog>
+
+  <!-- 確認(削除・並べ替えなど) -->
+  <dialog id="confirm-dialog" class="dialog small">
+    <p id="confirm-message" class="confirm-message"></p>
+    <div class="dialog-buttons">
+      <button id="confirm-ok" type="button" class="button primary">はい</button>
+      <button id="confirm-cancel" type="button" class="button outline">やめる</button>
+    </div>
+  </dialog>
 </body>
 </html>

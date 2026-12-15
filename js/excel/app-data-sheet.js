@@ -13,16 +13,17 @@ const UNSAFE_CHUNK_START = "'=+-@";
 
 /** front は受水槽の2ページに書いた中身(toFrontContent の戻り値)。受水槽を付けないときは null。 */
 export function buildAppData(report, cover, front = null) {
+  const isPeriod = Boolean(report.startDate);
   return {
     format: JSON_FORMAT_VERSION,
     recipient_lines: [...report.recipientLines, '', ''].slice(0, 2),
     construction_name: report.constructionName,
-    date_mode: 'report',
-    report_date: report.reportDate,
-    start_date: '',
-    end_date: '',
+    date_mode: isPeriod ? 'period' : 'report',
+    report_date: report.reportDate, // 工期の形では竣工日と同じ
+    start_date: isPeriod ? report.startDate : '',
+    end_date: isPeriod ? report.reportDate : '',
     cover,
-    photos: report.photos.map((photo) => ({
+    photos: report.photos.map((photo) => (photo.blank ? { blank: true } : {
       blank: false,
       date: photo.date,
       category: photo.category,

@@ -1,150 +1,252 @@
-/* 屋外の日光の下・手袋でも使えるように、白地に濃い文字、大きいボタン、広めのすき間にする */
+/* 画面の骨組み・ボタン・入力欄・小窓。写真カードは photos.css、受水槽と会社の設定は jusuiso.css。
+   色と並びは パソコン版の画面に合わせている。色は下の変数にまとめ、直すときはここだけ変える。 */
 :root {
-  --ink: #111;
-  --line: #666;
-  --main: #0b3d5c;
-  --danger: #a11212;
-  --gap: 16px;
+  --bg: #F2F4F7;
+  --card: #FFFFFF;
+  --border: #CDD3DC;
+  --input-border: #7C8591;   /* 屋外の日光の下でも欄の場所が見えるよう、入力欄だけ PC版より濃くする */
+  --text: #1F2328;
+  --sub-text: #5B6470;
+  --blue: #1F5FBF;
+  --blue-dark: #174C99;
+  --blue-light: #E6EEFB;
+  --red: #C62828;
+  --red-dark: #8E1C1C;
+  --red-light: #FDECEC;
+  --warn-bg: #FFF4CC;
+  --warn-border: #E0B000;
+  --warn-text: #7A5A00;
+  --green: #2E7D32;
+  --green-light: #E5F4E7;
+  --disabled-bg: #DDE1E7;
+  --disabled-text: #66707C;  /* 押せないボタンの文字も読めるように、PC版より濃くする */
+  --radius: 8px;
+  --side-padding: 28px;
+  --top-bar-height: 90px;    /* 本当の高さは main.js が測って入れる */
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+html { scroll-padding-top: calc(var(--top-bar-height) + 8px); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 -apple-system, "Hiragino Sans", "BIZ UDPGothic", "Yu Gothic UI", sans-serif;
+}
+h1, h2 { margin: 0; }
+h3 { margin: 16px 0 8px; font-size: 16px; overflow-wrap: anywhere; }
+.note { margin: 0; color: var(--sub-text); font-size: 14px; }
+/* fixed にするのは、画面の外にはみ出して、動かないはずのページが少し流れてしまうのを防ぐため */
+.visually-hidden { position: fixed; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+
+/* ===== 上の帯 ===== */
+.top-bar { position: sticky; top: 0; z-index: 20; }
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  /* ホーム画面から開くと時計の列の下にもぐるので、その分をあける */
+  padding: calc(12px + env(safe-area-inset-top)) max(var(--side-padding), env(safe-area-inset-right)) 12px max(var(--side-padding), env(safe-area-inset-left));
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.app-header h1 { font-size: 24px; line-height: 1.3; }
+.app-header .sub { margin: 2px 0 0; color: var(--sub-text); font-size: 14px; }
+.version { margin-left: 8px; white-space: nowrap; }
+.header-actions { display: flex; flex: none; gap: 10px; }
+.button span { display: inline-block; } /* 狭い画面では「Excelを / 作る」で折り返す(語の途中で切れないように) */
+
+/* ===== ボタン ===== */
+.button {
+  display: inline-block;
+  min-height: 48px;
+  padding: 9px 18px;
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+  font: inherit;
+  font-weight: bold;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation; /* 2度押しで画面が拡大しないように */
+}
+.button.primary { background: var(--blue); color: #fff; }
+.button.outline { background: #fff; color: var(--blue); border-color: var(--blue); }
+.button.danger { background: #fff; color: var(--red); border-color: var(--red); }
+.button.large { min-height: 54px; padding: 10px 20px; font-size: 18px; }
+.button:active { background: var(--blue-dark); color: #fff; } /* 手袋でも、押せたことが分かるように */
+.button.danger:active { background: var(--red); color: #fff; }
+.button:disabled { background: var(--disabled-bg); color: var(--disabled-text); border-color: var(--disabled-bg); cursor: not-allowed; }
+.link-button { min-height: 44px; padding: 6px 10px; border: none; background: none; color: var(--blue); font: inherit; font-weight: bold; cursor: pointer; touch-action: manipulation; }
+.chip { min-width: 64px; min-height: 44px; padding: 4px 9px; border: none; border-radius: 12px; background: var(--blue-light); color: var(--blue); font: inherit; cursor: pointer; touch-action: manipulation; }
+.chip:active, .link-button:active { background: #C3D6F5; }
+:is(button, summary, a):focus-visible { outline: 3px solid #8DB0EA; outline-offset: 2px; }
+.buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 12px 0; }
+.delete-row { margin-top: 32px; text-align: right; } /* 消すボタンは入力欄から離し、右端に置く(押し間違い防止) */
+
+/* ===== お知らせ・注意・誤り ===== */
+.message-area { margin: 0 var(--side-padding); }
+/* すぐ消えるお知らせは、下の中身に重ねて出す(出たり消えたりするたびに中身が動くと、押し間違えるため) */
+.passing-area { position: absolute; top: 100%; right: 0; left: 0; pointer-events: none; }
+.passing-area .message { pointer-events: auto; }
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-height: 40vh; /* 長い誤りの一覧で、画面が全部かくれないように */
+  margin: 10px 0;
+  padding: 8px 8px 8px 16px;
+  overflow: auto;
+  border: 1px solid;
+  border-radius: var(--radius);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+.message-text { flex: 1; min-width: 0; padding: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-close { position: sticky; top: 0; flex: none; width: 44px; height: 44px; border: none; background: none; color: inherit; font-size: 26px; line-height: 1; cursor: pointer; }
+.message.error { background: var(--red-light); border-color: var(--red); color: var(--red-dark); }
+.message.warning { background: var(--warn-bg); border-color: var(--warn-border); color: #5C4300; }
+.message.info, .message.progress { background: var(--blue-light); border-color: var(--blue); color: var(--blue-dark); }
+.message.progress { font-weight: bold; }
+
+/* 決まった場所に出す帯(保存の失敗・電波なし・更新など) */
+.notice { margin: 12px 0; padding: 12px 16px; border: 1px solid var(--blue); border-radius: var(--radius); background: var(--blue-light); color: var(--blue-dark); white-space: pre-line; overflow-wrap: anywhere; }
+.notice.warning { background: var(--warn-bg); border-color: var(--warn-border); color: #5C4300; }
+.notice.error { background: var(--red-light); border-color: var(--red); color: var(--red-dark); font-weight: bold; }
+.notice.success { background: var(--green-light); border-color: var(--green); color: #1B5520; }
+.notice p { margin: 0; }
+.notice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.notices { padding: 0 var(--side-padding); }
+.top-bar > .notice { margin: 10px var(--side-padding); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16); }
+.warning-box { margin-top: 12px; padding: 10px 12px; background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: 6px; color: #5C4300; text-align: left; overflow-wrap: anywhere; }
+.warning-box p { margin: 0 0 8px; }
 /* 始まるのを待つあいだは場所も取らない。始まれば main.js が hidden にするので、そのまま出ない */
 #boot-help { max-height: 0; padding-block: 0; margin-block: 0; border-width: 0; overflow: hidden; visibility: hidden; animation: show-boot-help 0s 15s forwards; }
 #boot-help a { display: inline-block; padding: 12px 8px; font-weight: bold; }
 @keyframes show-boot-help { to { max-height: 20em; padding-block: 12px; margin-block: 12px; visibility: visible; } }
 
-body {
-  margin: 0;
-  color: var(--ink);
-  background: #fff;
-  font: 18px/1.6 -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif;
-  -webkit-text-size-adjust: 100%;
+/* ===== 2列の並び ===== */
+.layout {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  padding: 20px max(var(--side-padding), env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) max(var(--side-padding), env(safe-area-inset-left));
 }
+/* 作成中・取り込み中は触れなくしている(ui/controls.js)。触れないことが見て分かるよう薄くする */
+[inert] { opacity: 0.55; cursor: progress; }
+.side, .main-column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+/* 高さの決まった箱の中で、カードが押しつぶされないように */
+.side > *, .main-column > * { flex: none; }
+.card { padding: 18px 18px 20px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+.card h2 { font-size: 18px; }
 
-header {
-  /* ホーム画面から開くと、時計の列の下にもぐるので、その分をあける */
-  padding: calc(12px + env(safe-area-inset-top)) var(--gap) 12px;
-  color: #fff;
-  background: var(--main);
-}
-header h1 { margin: 0; font-size: 24px; }
-header p { margin: 0; }
-small { font-size: 16px; font-weight: normal; }
-
-main { max-width: 900px; margin: 0 auto; padding: var(--gap) var(--gap) calc(48px + env(safe-area-inset-bottom)); }
-section { margin-bottom: 40px; }
-h2 { margin: 0 0 12px; padding-bottom: 4px; border-bottom: 3px solid var(--main); font-size: 22px; }
-h3 { margin: 16px 0 8px; font-size: 18px; overflow-wrap: anywhere; }
-
-button, .download {
-  display: inline-block;
-  min-height: 56px;
-  padding: 10px 20px;
-  border: 2px solid var(--main);
-  border-radius: 8px;
-  color: var(--main);
-  background: #fff;
-  font: inherit;
-  font-weight: bold;
-  text-align: center;
-  touch-action: manipulation; /* 2度押しで画面が拡大しないように */
-}
-button.primary { color: #fff; background: var(--main); }
-button.danger { border-color: var(--danger); color: var(--danger); }
-button:disabled { border-color: #777; color: #555; background: #e4e4e4; }
-button:focus-visible, summary:focus-visible, .download:focus-visible { outline: 4px solid #e08a00; outline-offset: 2px; }
-
-.buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--gap); margin: 12px 0; }
-
-.field { display: block; margin: 12px 0; font-weight: bold; }
-.field input:not([type="checkbox"]), .field textarea, .field select {
+/* ===== 入力欄 ===== */
+.field { display: block; margin-top: 14px; }
+.field .label { display: block; margin-bottom: 4px; }
+input:is([type="text"], [type="date"], [type="time"], [type="number"]), textarea, select {
   display: block;
   width: 100%;
-  min-height: 52px;
-  padding: 10px 12px;
-  border: 2px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: 4px;
   background: #fff;
-  font: inherit;
+  color: var(--text);
+  font: inherit; /* 16px より小さいと、iPhone が欄を押すたびに画面を拡大する */
   -webkit-appearance: none; /* iPadの標準の見た目だと日付欄だけ幅がずれるため */
   appearance: none;
 }
-/* 上の指定で選択欄の矢印も消えるので、ただの文字欄と見分けられるように描き足す */
-.field select {
-  padding-right: 44px;
-  background: linear-gradient(45deg, transparent 50%, var(--main) 50%) right 24px center / 10px 10px no-repeat,
-    linear-gradient(-45deg, transparent 50%, var(--main) 50%) right 14px center / 10px 10px no-repeat, #fff;
+input::-webkit-date-and-time-value { text-align: left; } /* iPad は日付だけ中央に寄せるため */
+textarea { resize: vertical; line-height: 1.6; }
+input:focus, textarea:focus, select:focus { outline: 2px solid #8DB0EA; border-color: var(--blue); }
+::placeholder { color: #7C8591; }
+input:is([type="checkbox"], [type="radio"]) { flex: none; margin: 0; font: inherit; accent-color: var(--blue); }
+/* 標準の見た目を消すと選択欄の矢印も消えるので、ただの文字欄と見分けられるように描き足す */
+select {
+  padding-right: 40px;
+  background: linear-gradient(45deg, transparent 50%, var(--blue) 50%) right 22px center / 9px 9px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--blue) 50%) right 13px center / 9px 9px no-repeat, #fff;
+}
+.label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.label-row .label { margin: 0; }
+/* 表紙の日付の種類。押しやすいよう、文字ごと押せる大きめの枠にする */
+.date-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.date-mode label { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 10px; border: 1px solid var(--input-border); border-radius: 4px; background: #fff; cursor: pointer; }
+.date-mode label:has(input:checked) { border-color: var(--blue); background: #EEF4FD; }
+.date-mode input { width: 22px; height: 22px; }
+#period-fields .note { margin-top: 6px; }
+
+/* ===== 仕上がり ===== */
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.stat { padding: 10px 12px; background: var(--bg); border-radius: 6px; }
+.stat-label { display: block; color: var(--sub-text); font-size: 14px; }
+.stat strong { font-size: 22px; }
+.number-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.output { margin-top: 12px; padding: 12px; border: 2px solid var(--green); border-radius: 6px; }
+.output h3 { margin-top: 0; }
+:is(.output, #done-body) .warning-box { white-space: pre-wrap; } /* 注意が2つ以上あるとき、1行ずつに分ける */
+.share-button, .download { width: 100%; margin-top: 10px; }
+
+/* ===== 小窓 ===== */
+.dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 28px 24px 20px;
+  overflow: auto;
+  border: none;
+  border-radius: 12px;
+  color: var(--text);
+  text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+.dialog::backdrop { background: rgba(31, 35, 40, 0.45); }
+.dialog.small { width: min(460px, calc(100vw - 24px)); }
+.dialog-close { position: absolute; top: 6px; right: 6px; width: 48px; height: 48px; border: none; background: none; color: var(--sub-text); font-size: 28px; line-height: 1; cursor: pointer; }
+.dialog-title { margin-bottom: 16px; padding: 0 32px; font-size: 24px; }
+.dialog-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+.dialog-buttons .button { min-height: 52px; padding: 11px 10px; font-size: 17px; }
+.confirm-message { margin: 0; font-size: 17px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.done-check { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; background: var(--green-light); color: var(--green); font-size: 36px; }
+.file-box { padding: 12px 14px; background: var(--bg); border-radius: 6px; text-align: left; }
+.file-name { font-weight: bold; overflow-wrap: anywhere; }
+#done-body { margin: 8px 0; }
+#done-body .notice { text-align: left; }
+#done-body .share-button { min-height: 54px; font-size: 18px; }
+.history-choices { display: grid; gap: 8px; margin-bottom: 16px; }
+.history-choice { display: block; width: 100%; min-height: 56px; padding: 10px 14px; border: 1.5px solid var(--blue); border-radius: 6px; background: #fff; color: var(--text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; touch-action: manipulation; }
+.history-choice:active { background: var(--blue-light); }
+.history-choice span, .history-choice strong { display: block; }
+
+/* ===== 幅が狭いとき(1列) ===== */
+@media (max-width: 960px) {
+  :root { --side-padding: 16px; }
+  .layout { grid-template-columns: minmax(0, 1fr); padding-top: 16px; }
+  .button.large { min-height: 50px; padding: 8px 14px; font-size: 16px; }
+}
+@media (max-width: 720px) {
+  .app-header { flex-wrap: wrap; padding-bottom: 10px; }
+  .app-header h1 { font-size: 21px; }
+  .app-title { width: 100%; }
+  .header-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .header-actions .button { padding: 4px 2px; line-height: 1.25; }
 }
 
-.card { margin: 12px 0; padding: 12px var(--gap); border: 2px solid var(--line); border-radius: 8px; }
-.thumbnail { display: block; max-width: 100%; max-height: 260px; }
-/* 消すボタンは入力欄から離し、右端に置く(押し間違い防止) */
-.delete-row { margin-top: 32px; text-align: right; }
-
-.notice { margin: 12px 0; padding: 12px; border-left: 8px solid var(--main); background: #e8f1f7; white-space: pre-line; overflow-wrap: anywhere; }
-.notice.warning { border-color: #b36b00; background: #fff3d6; }
-.notice.error { border-color: var(--danger); background: #fde7e7; font-weight: bold; }
-.notice.success { border-color: #1d6b32; background: #e5f5e9; }
-.output { border-color: #1d6b32; }
-.output button, .output .download { width: 100%; margin-top: 12px; }
-
-summary { min-height: 44px; padding: 8px 0; font-weight: bold; cursor: pointer; overflow-wrap: anywhere; }
-/* ===== 受水槽清掃の報告書・会社の設定 ===== */
-input[type="checkbox"] { flex: none; width: 44px; height: 44px; margin: 0; accent-color: var(--main); }
-.switch { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 12px; border: 3px solid var(--main); border-radius: 8px; font-weight: bold; }
-.switch:has(input:checked) { background: #e8f1f7; }
-/* 幅があれば2列、スマホでは1列。minmax(0, …) は、日付欄などが列を押し広げて横にはみ出すのを防ぐため */
-.field-grid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--gap); }
-/* 開始と終了のような短い欄は、スマホでも横に並べる(縦に長くなりすぎないように) */
-.field-grid.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.field-grid.pairs input { padding-inline: 8px; }
-.field-grid .wide { grid-column: 1 / -1; }
-@media (min-width: 600px) { .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.field-grid .field { align-self: end; }
-.note { margin: 8px 0; white-space: pre-line; font-size: 16px; }
-fieldset { min-width: 0; margin: 20px 0 0; padding: 4px 12px 12px; border: 2px solid var(--line); border-radius: 8px; }
-legend { padding: 0 6px; font-weight: bold; }
-.check-row { display: flex; align-items: center; gap: 12px; min-height: 60px; margin: 0; }
-.check-row input[type="text"] { flex: 1; min-width: 0; }
-#seal-image { display: block; max-width: 160px; max-height: 160px; padding: 8px; border: 1px solid var(--line); background: #fff; }
-
-.fold-section, .fold-tank { margin: 12px 0; padding: 0 12px 12px; border: 2px solid var(--main); border-radius: 8px; }
-.fold-tank { border-color: var(--line); }
-.fold-section:not([open]), .fold-tank:not([open]) { padding-bottom: 0; }
-.fold-section > summary, .fold-tank > summary {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
-  min-height: 60px; margin: 0 -12px; padding: 8px 12px; border-radius: 6px; background: #e8f1f7;
+/* ===== 左の列と右の列を別々に流す(広い画面のときだけ) =====
+   上の帯は固定のまま、その下で左右それぞれが自分の高さで流れる(ページ全体は流れない)。 */
+@media (min-width: 961px) {
+  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+  .top-bar { flex: none; position: relative; }
+  .notices { flex: none; max-height: 45vh; overflow-y: auto; }
+  .layout { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; padding-block: 0; }
+  .side, .main-column {
+    min-height: 0;
+    padding-block: 20px calc(40px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-top: 12px;
+  }
 }
-.fold-tank > summary { background: #ececec; }
-/* 開く・閉じるの印。summary を flex にすると、標準の三角が出なくなるため */
-.fold-section > summary::before, .fold-tank > summary::before { content: '▶'; width: 1.2em; color: var(--main); }
-.fold-section[open] > summary::before, .fold-tank[open] > summary::before { content: '▼'; }
-summary::-webkit-details-marker { display: none; }
-.folded > summary::-webkit-details-marker { display: inline; }
-/* 18項目を下まで送っても、どの水槽を入れているか分かるように、水槽の見出しを画面の上に残す */
-.fold-tank[open] > summary { position: sticky; z-index: 1; top: env(safe-area-inset-top); border-bottom: 2px solid var(--line); border-radius: 6px 6px 0 0; }
-.tank-number { font-weight: normal; }
-.empty-count { margin-left: auto; padding: 2px 10px; border-radius: 6px; color: #5c3700; background: #ffe2a8; font-size: 16px; }
-.empty-count.done { color: #fff; background: #1d6b32; }
-
-.fill-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
-.fill-buttons button { padding-inline: 4px; }
-.judgment-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 12px; align-items: center; margin: 0; padding: 10px 0; border-bottom: 1px solid #999; }
-.judgment-name { font-weight: bold; }
-.judgments { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.judgment { min-height: 52px; padding: 0; font-size: 24px; line-height: 1.2; }
-.judgment[data-value="━━"] { font-size: 18px; }
-@media (min-width: 600px) { .judgment-row { grid-template-columns: minmax(0, 1fr) 400px; } }
-/* 選んだものは塗りつぶす。×と△は、見落とさないように色を変える */
-.judgment[aria-pressed="true"] { color: #fff; background: var(--main); }
-.judgment[data-value="×"][aria-pressed="true"] { border-color: var(--danger); background: var(--danger); }
-.judgment[data-value="△"][aria-pressed="true"] { border-color: #8f5200; background: #8f5200; }
-
-pre { max-height: 400px; margin: 0; padding: 12px; overflow: auto; background: #f2f2f2; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
-dl { display: grid; grid-template-columns: minmax(110px, 1fr) 3fr; gap: 4px 12px; margin: 12px 0; }
-dt { font-weight: bold; }
-dd { margin: 0; overflow-wrap: anywhere; }
-
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }

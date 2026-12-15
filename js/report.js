@@ -11,6 +11,8 @@ const MAX_LINES = 2; // 表紙の宛先・工事名は2行まで
 /**
  * draft(画面の入力)と photoData(id → { jpeg, width, height })から { errors, report } を作る。
  * errors が空のときだけ report が使える。
+ * 工期の形(dateMode が 'period')では、reportDate に竣工日が入る(ファイル名と受水槽の報告日にも使うため。PC版と同じ)。
+ * startDate は工期の形のときだけ着工日、ほかは ''。dateMode や blank の無い古い形は、報告日の形・ふつうの写真とみなす。
  */
 export function prepareReport(draft, photoData) {
   const errors = [];
@@ -29,13 +31,22 @@ export function prepareReport(draft, photoData) {
   const nameLines = constructionNameLines(draft.constructionName);
   if (nameLines.length === 0) errors.push('工事名が入力されていません。');
   if (nameLines.length > MAX_LINES) errors.push(`工事名は${MAX_LINES}行までです。`);
-  const reportDate = isoDate(draft.reportDate, '報告日');
+  const isPeriod = draft.dateMode === 'period';
+  const startDate = isPeriod ? isoDate(draft.startDate, '着工日') : '';
+  const reportDate = isPeriod ? isoDate(draft.endDate, '竣工日') : isoDate(draft.reportDate, '報告日');
+  // どちらも YYYY-MM-DD の形なので、文字のまま比べれば日付の前後になる(同じ日は通す)
+  if (startDate && reportDate && reportDate < startDate) {
+    errors.push('竣工日が着工日より前になっています。着工日と竣工日を確認してください。');
+  }
 
+  // 空欄の枠も1件と数える(空欄だけの報告書も作れる)
   if (draft.photos.length === 0) errors.push('写真が1枚もありません。報告書に載せる写真を選んでください。');
   const photos = draft.photos.map((photo, index) => {
+    if (photo.blank === true) return { blank: true, date: '', category: '', title: '', details: [] };
     const data = photoData.get(photo.id);
     if (!data) errors.push(`${index + 1}枚目の写真が見つかりません。削除して、もう一度選んでください。`);
     return {
+      blank: false,
       date: isoDate(photo.date, `${index + 1}枚目の撮影日`),
       category: photo.category.trim(),
       title: photo.title,
@@ -53,7 +64,7 @@ export function prepareReport(draft, photoData) {
     errors.push(...parsed.errors);
     jusuiso = parsed.values;
   }
-  const report = { recipientLines, constructionName: nameLines.join('\n'), reportDate, photos, jusuiso };
+  const report = { recipientLines, constructionName: nameLines.join('\n'), reportDate, startDate, photos, jusuiso };
   return errors.length > 0 ? { errors, report: null } : { errors, report };
 }
 

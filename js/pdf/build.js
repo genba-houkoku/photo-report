@@ -51,7 +51,9 @@ export async function buildPdf(PDFLib, report, { company, onProgress = () => {} 
     const page = pdf.addPage([PAGE_WIDTH_PT, PAGE_HEIGHT_PT]);
     const first = pageIndex * FRAMES_PER_PAGE;
     const photos = report.photos.slice(first, first + FRAMES_PER_PAGE);
-    for (const [slot, photo] of photos.entries()) await placePhoto(pdf, page, slot, photo, first + slot + 1);
+    for (const [slot, photo] of photos.entries()) {
+      if (!photo.blank) await placePhoto(pdf, page, slot, photo, first + slot + 1);
+    }
     await drawOverlay(pdf, page, (context) => {
       photos.forEach((photo, slot) => {
         const hiddenLines = drawFrame(context, slot, captionText(photo, report.constructionName));
@@ -128,17 +130,18 @@ function drawCover(context, cover) {
   const right = COVER_LEFT_PT + COVER_WIDTH_PT - PDF_CELL_PADDING_PT;
   context.textBaseline = 'alphabetic';
   for (const line of coverLines(cover)) {
+    const start = line.align === 'left' ? line.left : left; // 日付2行のときだけ、書き始めが決まっている
     setFont(context, line.size, line.bold);
     // Excel の「縮小して全体を表示」と同じく、入りきらないときだけ文字を小さくする
-    const size = line.size * Math.min(1, (right - left) / Math.max(context.measureText(line.text).width, 1));
+    const size = line.size * Math.min(1, (right - start) / Math.max(context.measureText(line.text).width, 1));
     setFont(context, size, line.bold);
     context.textAlign = line.align;
-    const x = line.align === 'right' ? right : (left + right) / 2;
+    const x = { left: start, right, center: (left + right) / 2 }[line.align];
     context.fillText(line.text, x, line.center + size * PDF_BASELINE_FROM_CENTER);
   }
 }
 
-/** 枠線と説明文を描く。枠に入らなかった行の数を返す(隣の枠に重ねて描かないため、入らない行は描かない)。 */
+/** 枠線と説明文を描く(空欄の枠は説明が空なので、枠線だけになる)。枠に入らなかった行の数を返す(隣の枠に重ねて描かないため、入らない行は描かない)。 */
 function drawFrame(context, slot, caption) {
   const rects = frameRectOnPaper(slot);
   context.lineWidth = PDF_BORDER_WIDTH_PT;

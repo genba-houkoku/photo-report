@@ -4,6 +4,7 @@
 // 水槽ごとに折りたたみ、項目の横の〇×△を1回押すだけにしている。使わない水槽は、閉じたまま触らなくてよい。
 
 import { byId, element } from '../ui/dom.js';
+import { askConfirm } from '../ui/messages.js';
 import { JUSUISO_CHOICES } from './defaults.js';
 import {
   columnHeading, emptyResultCount, fillColumn, getValueAt, isFreeTextItem, judgmentsOverwrittenBy, setValueAt,
@@ -29,6 +30,8 @@ const TANK_FIELDS = [
 
 // 読み上げ(VoiceOver)では記号が正しく読まれないので、意味を付ける
 const JUDGMENT_NAMES = { '〇': '良好', '×': '処置が必要', '△': '要経過観察', '━━': '該当なし', '／': '対象外' };
+// 幅の広い画面では、入力のカードが左の列と別に流れる右の列に出る(CSS の2列の境目と同じ幅)
+const TWO_COLUMNS = '(min-width: 961px)';
 const JUDGMENTS = JUSUISO_CHOICES.result_choices.filter(Boolean);
 
 const body = byId('jusuiso-body');
@@ -45,10 +48,12 @@ export function connectJusuisoForm({ getState, getReportDate, notifyChange }) {
   toggle.addEventListener('change', () => {
     const state = getState();
     state.enabled = toggle.checked;
-    // 打つ手間を減らすため、表紙の報告日を実施年月日に入れておく(入っていれば変えない)
+    // 打つ手間を減らすため、表紙の日付(着工・竣工の形なら竣工日)を実施年月日に入れておく(入っていれば変えない)
     if (state.enabled && !state.values.実施日) state.values.実施日 = getReportDate();
     showJusuisoForm(state);
     onChange();
+    // 右の列で写真の下の方を見ていても、カードが出たことが分かるように。1列の画面では、表紙の入力の途中で飛ばされるので動かさない
+    if (state.enabled && window.matchMedia(TWO_COLUMNS).matches) byId('jusuiso-card').scrollIntoView({ block: 'start' });
   });
   for (const eventName of ['input', 'change']) body.addEventListener(eventName, receiveInput);
 }
@@ -57,6 +62,7 @@ export function connectJusuisoForm({ getState, getReportDate, notifyChange }) {
 export function showJusuisoForm(state) {
   values = state.values;
   byId('jusuiso-enabled').checked = state.enabled;
+  byId('jusuiso-card').hidden = !state.enabled;
   body.hidden = !state.enabled;
   if (!state.enabled) {
     body.replaceChildren(); // 付けないときは作らない(画面を軽くするため。値は下書きに残っている)
@@ -248,8 +254,8 @@ function tankResults(column) {
   }));
   const fillButton = (value, label) => {
     const button = element('button', { type: 'button', textContent: label });
-    button.addEventListener('click', () => {
-      if (!confirmOverwrite(column, value)) return;
+    button.addEventListener('click', async () => {
+      if (!await confirmOverwrite(column, value)) return;
       fillColumn(values, column, value);
       draw();
       refreshCounts();
@@ -265,10 +271,10 @@ function tankResults(column) {
 }
 
 /** 入れてある×や△まで黙って書き換えないよう、違う判定があれば確かめる。 */
-function confirmOverwrite(column, value) {
+async function confirmOverwrite(column, value) {
   const others = judgmentsOverwrittenBy(values, column, value);
   return others.length === 0
-    || window.confirm(`${columnHeading(values, column)}に入れてある「${others.join('」「')}」も「${value}」に変わります。よろしいですか?`);
+    || askConfirm(`${columnHeading(values, column)}に入れてある「${others.join('」「')}」も「${value}」に変わります。よろしいですか？`, '変える');
 }
 
 function pumpSection() {

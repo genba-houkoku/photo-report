@@ -4,7 +4,10 @@
 //   写真ページ … backend\app\excel_report\photo_sheet.py(設定欄・frame_row・page_count_for・fit_in_frame)
 //   表紙の位置 … backend\app\excel_report\front_sheets.py(設定欄・cover_line_centers・_build_cover)
 //   余白・行の作り方 … backend\app\excel_report\front_layout.py(設定欄・SheetGrid.set_rows・center_band)
+//   着工・竣工の2行の位置 … 同じ front_sheets.py(cover_date_left・_build_cover)
 // PC版の数字を直したときは、ここも直してコミット番号を書き換える。
+
+import { displayWidth } from './text/width.js';
 
 export const MM_PER_INCH = 25.4;
 export const PT_PER_INCH = 72;
@@ -152,24 +155,41 @@ export function frameRectOnPaper(slot) {
 // ============================================================
 // 表紙
 // ============================================================
-/** 表紙の文字を、上から順に { center, text, size, bold, align } の一覧にする。 */
+/** 【着工】【竣工】の2行の書き始め(用紙の左端からの pt)。長いほうの行が中央に来る位置で、2行ともそろえる。 */
+function coverDateLeft(dates) {
+  const longest = Math.max(...dates.map((text) => displayWidth(text) * COVER_SIZES_PT.title));
+  return COVER_LEFT_PT + Math.max(0, (COVER_WIDTH_PT - longest) / 2);
+}
+
+/** 表紙の文字を、上から順に { center, text, size, bold, align } の一覧にする。日付が2行のときの日付だけ left も持つ。 */
 export function coverLines(cover) {
   const recipients = [...cover['宛先'], '', ''].slice(0, 2);
   const titles = [...cover['件名']];
   while (titles.length < COVER_MIN_TITLE_LINES) titles.push('');
   // 工事名が2行のときは日付を1行分下げる(上へ詰めると、見本の表紙と印象が変わるため)
-  const below = [...titles, ...cover['日付']];
+  const dates = cover['日付'].filter(Boolean).slice(0, 2);
+  // 日付が2行(着工・竣工)のときは、中央揃えにしない。日付の長さが違うと、2行の【】の位置がずれて見苦しいため
+  const dateStyle = dates.length === 2 ? { align: 'left', left: coverDateLeft(dates) } : { align: 'center' };
+  const below = [...titles.map((text) => ({ text, align: 'center' })),
+    ...(dates.length > 0 ? dates : ['']).map((text) => ({ text, ...dateStyle }))];
   return [
     ...recipients.map((text, index) => ({
       center: COVER_RECIPIENT_CENTERS_PT[index], text, size: COVER_SIZES_PT.recipient, bold: true, align: 'center',
     })),
-    ...below.map((text, index) => ({
-      center: COVER_TITLE_TOP_CENTER_PT + COVER_LINE_STEP_PT * index,
-      text, size: COVER_SIZES_PT.title, bold: true, align: 'center',
+    ...below.map((line, index) => ({
+      center: COVER_TITLE_TOP_CENTER_PT + COVER_LINE_STEP_PT * index, size: COVER_SIZES_PT.title, bold: true, ...line,
     })),
     { center: COVER_COMPANY_CENTER_PT, text: cover['社名'], size: COVER_SIZES_PT.company, bold: true, align: 'right' },
     { center: COVER_TEL_CENTER_PT, text: cover['電話'], size: COVER_SIZES_PT.tel, bold: false, align: 'right' },
   ];
+}
+
+/** 表紙の Excel の列の幅(pt)。日付が2行のときだけ、2列目の文字が書き始めの位置に来るように2列に分ける。 */
+export function coverColumnWidths(lines) {
+  const left = lines.find((line) => line.align === 'left')?.left;
+  if (left === undefined) return [COVER_WIDTH_PT];
+  const first = left - PDF_CELL_PADDING_PT - COVER_LEFT_PT; // セルの端と文字のあいだのすき間の分、手前で区切る
+  return [first, COVER_WIDTH_PT - first];
 }
 
 /**
