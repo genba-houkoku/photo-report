@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <!-- 通信先と読み込み先を、このアプリの置き場所だけに限る。写真やお客様の情報が外へ出ないようにするための宣言 -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#0b3d5c">
+  <meta name="apple-mobile-web-app-title" content="写真報告書">
+  <title>写真報告書(試作)</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./css/style.css">
+  <script src="./vendor/exceljs.min.js" defer></script>
+  <script src="./vendor/pdf-lib.min.js" defer></script>
+  <script src="./vendor/exif-reader.js" defer></script>
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>写真報告書 <small id="version"></small></h1>
+    <p id="save-state" role="status">読み込んでいます…</p>
+  </header>
+
+  <main>
+    <p id="save-error" class="notice error" role="alert" hidden></p>
+    <p id="install-guide" class="notice warning" hidden>ホーム画面に追加してから使ってください。Safariの共有ボタン →「ホーム画面に追加」。このままの画面で入れた内容は、ホーム画面のアプリには引き継がれません。</p>
+    <p id="offline" class="notice" hidden>電波がありません。このまま入力・作成できます。</p>
+    <div id="update" class="notice warning" hidden>
+      <p>新しい版があります。</p>
+      <button id="apply-update" type="button" data-busy-lock>今すぐ更新</button>
+    </div>
+    <!-- 部品を読み込めず、アプリが始まらないときの案内。プログラムが動かなくても出るように、CSS だけで15秒後に表示する -->
+    <p id="boot-help" class="notice error">アプリを読み込めていません。電波のある所で <a href="./">もう一度開く</a> を押してください。前に入れた内容は消えません。</p>
+    <div id="recovery" class="notice error" role="alert" hidden>
+      <p id="recovery-message"></p>
+      <div class="buttons">
+        <button id="retry-restore" type="button" class="primary">もう一度開く</button>
+        <button id="start-without-saving" type="button">保存しないで使う</button>
+      </div>
+    </div>
+    <!-- 前回の入力を戻し終わるまで触れなくする(先に書いた文字が、戻した内容で消えないように) -->
+    <div id="workspace" inert>
+
+    <section>
+      <h2>1. 写真を選ぶ</h2>
+      <div class="buttons">
+        <button id="pick-photo-app" type="button" class="primary" data-busy-lock>写真アプリから</button>
+        <button id="pick-files" type="button" class="primary" data-busy-lock>ファイルから</button>
+      </div>
+      <input id="input-photo-app" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="写真アプリから選ぶ">
+      <input id="input-files" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="ファイルから選ぶ">
+      <p id="photo-message" class="notice" role="status" hidden></p>
+      <details class="folded">
+        <summary>受け取り方を変えて比べる</summary>
+        <label class="field">「写真アプリから」の受け取り方<select id="accept-photo-app"></select></label>
+        <label class="field">「ファイルから」の受け取り方<select id="accept-files"></select></label>
+      </details>
+      <h3>写真を調べた結果</h3>
+      <p>元の写真は読むだけで、書き換えません。この結果は、閉じると消えます。</p>
+      <div id="check-results"></div>
+      <button id="copy-results" type="button" disabled>確認結果をコピー</button>
+      <p>撮影場所や工事名が入っていることがあります。貼り付ける先に気を付けてください。</p>
+      <p id="copy-message" class="notice" role="status" hidden></p>
+    </section>
+
+    <section>
+      <h2>2. 表紙</h2>
+      <label class="field">宛先 1行目<input id="recipient-1" type="text" autocomplete="off" placeholder="例: 一般社団法人　サンプル振興協会"></label>
+      <label class="field">宛先 2行目(なくてもよい)<input id="recipient-2" type="text" autocomplete="off" placeholder="例: 盛岡サンプルセンター　御中"></label>
+      <label class="field">工事名 1行目<input id="construction-1" type="text" autocomplete="off"></label>
+      <label class="field">工事名 2行目(なくてもよい)<input id="construction-2" type="text" autocomplete="off"></label>
+      <label class="field">報告日<input id="report-date" type="date"></label>
+    </section>
+
+    <section>
+      <h2>3. 写真の説明 <small id="photo-count"></small></h2>
+      <div id="photo-cards"></div>
+    </section>
+
+    <section>
+      <h2>4. 作って共有する</h2>
+      <details class="folded">
+        <summary>印刷の大きさの補正(Excelだけ)</summary>
+        <p>印刷した長さ ÷ 狙いの長さ。最初の値は会社のパソコンで測ったものです。印刷してずれたときだけ変えます。</p>
+        <label class="field">横<input id="scale-x" type="number" inputmode="decimal" step="0.001" min="0.8" max="1.25"></label>
+        <label class="field">縦<input id="scale-y" type="number" inputmode="decimal" step="0.001" min="0.8" max="1.25"></label>
+      </details>
+      <div class="buttons">
+        <button id="make-excel" type="button" class="primary" data-busy-lock>Excelを作る</button>
+        <button id="make-pdf" type="button" class="primary" data-busy-lock>PDFを作る</button>
+      </div>
+      <p>写真が無くても、架空の見本で試せます(入力中の内容は変わりません)。</p>
+      <div class="buttons">
+        <button id="sample-excel" type="button" data-busy-lock>見本でExcelを作る</button>
+        <button id="sample-pdf" type="button" data-busy-lock>見本でPDFを作る</button>
+      </div>
+      <p id="make-message" class="notice" role="status" hidden></p>
+      <div id="outputs"></div>
+    </section>
+
+    <section>
+      <h2>状態</h2>
+      <dl id="status"></dl>
+      <button id="refresh-status" type="button">もう一度調べる</button>
+    </section>
+    </div>
+  </main>
+</body>
+</html>

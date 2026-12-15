@@ -1,0 +1,93 @@
+/* 屋外の日光の下・手袋でも使えるように、白地に濃い文字、大きいボタン、広めのすき間にする */
+:root {
+  --ink: #111;
+  --line: #666;
+  --main: #0b3d5c;
+  --danger: #a11212;
+  --gap: 16px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* 始まるのを待つあいだは場所も取らない。始まれば main.js が hidden にするので、そのまま出ない */
+#boot-help { max-height: 0; padding-block: 0; margin-block: 0; border-width: 0; overflow: hidden; visibility: hidden; animation: show-boot-help 0s 15s forwards; }
+#boot-help a { display: inline-block; padding: 12px 8px; font-weight: bold; }
+@keyframes show-boot-help { to { max-height: 20em; padding-block: 12px; margin-block: 12px; visibility: visible; } }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: #fff;
+  font: 18px/1.6 -apple-system, "Hiragino Sans", "Yu Gothic UI", sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+header {
+  /* ホーム画面から開くと、時計の列の下にもぐるので、その分をあける */
+  padding: calc(12px + env(safe-area-inset-top)) var(--gap) 12px;
+  color: #fff;
+  background: var(--main);
+}
+header h1 { margin: 0; font-size: 24px; }
+header p { margin: 0; }
+small { font-size: 16px; font-weight: normal; }
+
+main { max-width: 900px; margin: 0 auto; padding: var(--gap) var(--gap) calc(48px + env(safe-area-inset-bottom)); }
+section { margin-bottom: 40px; }
+h2 { margin: 0 0 12px; padding-bottom: 4px; border-bottom: 3px solid var(--main); font-size: 22px; }
+h3 { margin: 16px 0 8px; font-size: 18px; overflow-wrap: anywhere; }
+
+button, .download {
+  display: inline-block;
+  min-height: 56px;
+  padding: 10px 20px;
+  border: 2px solid var(--main);
+  border-radius: 8px;
+  color: var(--main);
+  background: #fff;
+  font: inherit;
+  font-weight: bold;
+  text-align: center;
+  touch-action: manipulation; /* 2度押しで画面が拡大しないように */
+}
+button.primary { color: #fff; background: var(--main); }
+button.danger { border-color: var(--danger); color: var(--danger); }
+button:disabled { border-color: #777; color: #555; background: #e4e4e4; }
+button:focus-visible, summary:focus-visible, .download:focus-visible { outline: 4px solid #e08a00; outline-offset: 2px; }
+
+.buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--gap); margin: 12px 0; }
+
+.field { display: block; margin: 12px 0; font-weight: bold; }
+.field input, .field textarea, .field select {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: #fff;
+  font: inherit;
+  -webkit-appearance: none; /* iPadの標準の見た目だと日付欄だけ幅がずれるため */
+  appearance: none;
+}
+
+.card { margin: 12px 0; padding: 12px var(--gap); border: 2px solid var(--line); border-radius: 8px; }
+.thumbnail { display: block; max-width: 100%; max-height: 260px; }
+/* 消すボタンは入力欄から離し、右端に置く(押し間違い防止) */
+.delete-row { margin-top: 32px; text-align: right; }
+
+.notice { margin: 12px 0; padding: 12px; border-left: 8px solid var(--main); background: #e8f1f7; white-space: pre-line; overflow-wrap: anywhere; }
+.notice.warning { border-color: #b36b00; background: #fff3d6; }
+.notice.error { border-color: var(--danger); background: #fde7e7; font-weight: bold; }
+.notice.success { border-color: #1d6b32; background: #e5f5e9; }
+.output { border-color: #1d6b32; }
+.output button, .output .download { width: 100%; margin-top: 12px; }
+
+summary { min-height: 44px; padding: 8px 0; font-weight: bold; cursor: pointer; overflow-wrap: anywhere; }
+pre { max-height: 400px; margin: 0; padding: 12px; overflow: auto; background: #f2f2f2; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: minmax(110px, 1fr) 3fr; gap: 4px 12px; margin: 12px 0; }
+dt { font-weight: bold; }
+dd { margin: 0; overflow-wrap: anywhere; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }

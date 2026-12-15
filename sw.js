@@ -1,0 +1,92 @@
+// Service Worker: アプリの部品を iPad に保管し、電波が無くても開けるようにする。
+// 部品を1つでも変えたら、ここと js/config.js の APP_VERSION を一緒に上げる(上げないと iPad に届かない)。
+
+const APP_VERSION = '0.0.5';
+
+// 同じ住所(GitHub Pages)に別のアプリや、このアプリの別の写しも置かれることがあるので、
+// 置き場所のフォルダまで名前に入れて、自分の保管分だけを片付ける
+const CACHE_PREFIX = `photo-report-ipad-parts-${new URL(self.registration.scope).pathname}-`;
+const CACHE_NAME = CACHE_PREFIX + APP_VERSION;
+
+// 保管する部品の一覧(ファイルを足したらここにも書く。書き忘れは自動テストで見つかる)
+const PARTS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './css/style.css',
+  './icons/icon-180.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './js/config.js',
+  './js/excel/app-data-sheet.js',
+  './js/excel/build.js',
+  './js/layout.js',
+  './js/main.js',
+  './js/pdf/build.js',
+  './js/photos/board.js',
+  './js/photos/jpeg-segments.js',
+  './js/photos/metadata.js',
+  './js/photos/resize.js',
+  './js/photos/sample.js',
+  './js/report.js',
+  './js/share.js',
+  './js/store/db.js',
+  './js/text/caption.js',
+  './js/text/filename.js',
+  './js/text/wareki.js',
+  './js/text/width.js',
+  './js/ui/check-results.js',
+  './js/ui/dom.js',
+  './js/ui/outputs.js',
+  './js/ui/photo-cards.js',
+  './js/ui/status.js',
+  './js/update.js',
+  './vendor/exceljs.min.js',
+  './vendor/exif-reader.js',
+  './vendor/pdf-lib.min.js',
+];
+
+self.addEventListener('install', (event) => {
+  // cache: 'reload' = ブラウザが一時的に持っている古い部品を使わず、必ず置き場所から取る。
+  // 1つでも取れなければ失敗になり、今までの版がそのまま使われる(半分だけ新しい状態にしない)
+  event.waitUntil(caches.open(CACHE_NAME)
+    .then((cache) => cache.addAll(PARTS.map((path) => new Request(path, { cache: 'reload' })))));
+  // ここで skipWaiting はしない。切り替えるのは利用者が「今すぐ更新」を押したときだけ
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    // 消すのは自分のアプリの古い保管分だけ
+    await Promise.all(names
+      .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+      .map((name) => caches.delete(name)));
+    await self.clients.claim(); // 初めて開いた画面も、読み込み直さずに電波なしに備えられるように
+  })());
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data?.type === 'GET_STATUS') event.waitUntil(answerStatus(event.ports[0]));
+});
+
+async function answerStatus(port) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = (await cache.keys()).length;
+  port.postMessage({ version: APP_VERSION, cached, total: PARTS.length });
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  event.respondWith(answerRequest(request));
+});
+
+async function answerRequest(request) {
+  const cache = await caches.open(CACHE_NAME);
+  // 画面を開くときは、住所の書き方(index.html の有無や ? の後ろ)が違っても同じ画面を出す
+  const saved = request.mode === 'navigate'
+    ? await cache.match('./index.html')
+    : await cache.match(request, { ignoreSearch: true });
+  return saved ?? fetch(request);
+}
