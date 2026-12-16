@@ -1,11 +1,13 @@
 // 選ばれた写真ファイルを「読むだけ」で調べる(撮影日・XMP・全部の付加情報・SHA-256)。
 // 元のファイルは変更しない(ブラウザには書き戻す手段が無い)。
 
-import { readBoard } from './board.js';
+import { readBoard, readBoardFromBytes } from './board.js';
 import { listJpegSegments } from './jpeg-segments.js';
+import { findXmpTexts } from './xmp.js';
 
 const MAX_VALUE_CHARACTERS = 1000;   // 画像の小さい写しなど、長すぎる値で画面が重くならないように
 const MAX_XMP_CHARACTERS = 100000;
+const XMP_IDENTIFIER = /^http:\/\/ns\.adobe\.com\/(xap|xmp)\//;
 const SKIPPED_TAGS = ['thumbnail', 'Thumbnail', 'base64', 'image'];
 
 /**
@@ -25,11 +27,14 @@ export async function inspectPhoto(file, bytes, entrance, { ExifReader, subtle }
     shotDatetime: '',
     shotDateSource: '',
     xmp: '',
+    xmpUnreadable: false, // XMP の区画はあるのに、どの方法でも読めなかった
     board: null, // 電子小黒板の文字(小黒板の写真でなければ null のまま)
+    hasTamperCheck: false, // 電子小黒板アプリが付ける改ざん検知の区画があるか
     tags: [],
     jpeg: listJpegSegments(bytes),
     problems,
   };
+  result.hasTamperCheck = result.jpeg.segments.some(({ identifier }) => identifier === 'RMETA');
   if (result.jpeg.problem) problems.push(`JPEGの区画: ${result.jpeg.problem}`);
   try {
     result.sha256 = await sha256Hex(bytes, subtle);
@@ -46,7 +51,23 @@ export async function inspectPhoto(file, bytes, entrance, { ExifReader, subtle }
   } catch (error) {
     problems.push(`写真の付加情報を読めませんでした(${error.message})`);
   }
+  readXmpDirectly(result, bytes);
   return result;
+}
+
+/** ExifReader が XMP を捨てたときの予備。「本当に無い」と「あるのに読めなかった」を見分けられるよう、使ったことを残す。 */
+function readXmpDirectly(result, bytes) {
+  if (result.board) return;
+  const texts = findXmpTexts(bytes);
+  if (!result.xmp && texts.length > 0) {
+    result.xmp = texts.join('\n').slice(0, MAX_XMP_CHARACTERS);
+    result.problems.push('XMPは入っていますが、いつもの方法では読めなかったので、予備の方法で読みました');
+  }
+  result.board = readBoardFromBytes(bytes);
+  if (!result.xmp && result.jpeg.segments.some(({ identifier }) => XMP_IDENTIFIER.test(identifier))) {
+    result.xmpUnreadable = true;
+    result.problems.push('XMPは入っていますが、読めない形でした。この画面の「確認結果をコピー」の中身を知らせてください');
+  }
 }
 
 function toArrayBuffer(bytes) {
@@ -127,6 +148,12 @@ function safeJson(value) {
   }
 }
 
+/** 「本当に無い」と「あるのに読めなかった」を分けて出す。 */
+export function xmpState({ xmp, xmpUnreadable }) {
+  if (xmp) return `あり(${xmp.length}文字)`;
+  return xmpUnreadable ? 'あり(読めず)' : 'なし';
+}
+
 /** 「確認結果をコピー」で渡す文章。 */
 export function resultToText(result) {
   const lines = [
@@ -135,7 +162,8 @@ export function resultToText(result) {
     `種類: ${result.type} / 大きさ: ${result.size} バイト / 更新: ${result.lastModified || '不明'}`,
     `SHA-256: ${result.sha256 || '計算できず'}`,
     `撮影日: ${result.shotDate ? `${result.shotDate}(${result.shotDateSource})` : '読めませんでした'}`,
-    `XMP: ${result.xmp ? `あり(${result.xmp.length}文字)` : 'なし'}`,
+    `XMP: ${xmpState(result)}`,
+    `改ざん検知の区画: ${result.hasTamperCheck ? 'あり' : 'なし'}`,
     ...result.problems.map((problem) => `注意: ${problem}`),
     '--- JPEGの中の区画 ---',
     ...segmentLines(result.jpeg),

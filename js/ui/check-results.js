@@ -1,6 +1,6 @@
 // 写真を調べた結果の表示(開閉できる欄)とコピー。
 
-import { resultToText, segmentLines } from '../photos/metadata.js';
+import { resultToText, segmentLines, xmpState } from '../photos/metadata.js';
 import { element, formatBytes } from './dom.js';
 
 const results = []; // 結果は画面を閉じると消える(確かめるためだけのものなので保存しない)
@@ -25,7 +25,7 @@ function renderResult(result) {
   const tagLines = result.tags.map((tag) => `[${tag.group}] ${tag.name}: ${tag.text}`);
   const details = element('details', { className: 'card' },
     element('summary', {
-      textContent: `${result.name}(撮影日 ${result.shotDate || '読めず'} / XMP ${result.xmp ? 'あり' : 'なし'})`,
+      textContent: `${result.name}(撮影日 ${result.shotDate || '読めず'} / XMP ${xmpState(result)} / 改ざん検知 ${result.hasTamperCheck ? 'あり' : 'なし'})`,
     }),
     definitionList([
       ['選んだ入口', result.entrance],
@@ -33,7 +33,8 @@ function renderResult(result) {
       ['大きさ', `${formatBytes(result.size)}(${result.size}バイト)`],
       ['SHA-256(指紋)', result.sha256 || '計算できませんでした'],
       ['撮影日', result.shotDate ? `${result.shotDate}(${result.shotDateSource})` : '読めませんでした'],
-      ['XMP', result.xmp ? `あり(${result.xmp.length}文字)` : 'なし'],
+      ['XMP', xmpState(result)],
+      ['改ざん検知の区画', result.hasTamperCheck ? 'あり(電子小黒板アプリの写真)' : 'なし'],
     ]),
     ...result.problems.map((problem) => element('p', { className: 'notice warning', textContent: problem })),
     folded(`JPEGの中の区画(${result.jpeg.segments.length}個)`, segmentLines(result.jpeg).join('\n')),

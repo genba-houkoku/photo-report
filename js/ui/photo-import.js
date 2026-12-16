@@ -1,7 +1,7 @@
 // 写真の取り込み(2つの入口)。終わったら、足した分だけを撮影順に並べ、1枚目の作業区分を空欄に入れる。
 
 import { ACCEPT_CHOICES } from '../config.js';
-import { boardToCaption, reviewBoards } from '../photos/board.js';
+import { boardToCaption, hasBoardText, reviewBoards } from '../photos/board.js';
 import { inspectPhoto } from '../photos/metadata.js';
 import { sortByShotDatetime } from '../photos/order.js';
 import { shrinkPhoto } from '../photos/resize.js';
@@ -16,6 +16,9 @@ const ENTRANCES = {
   photoApp: { label: '写真アプリから', input: 'input-photo-app', select: 'accept-photo-app' },
   files: { label: 'ファイルから', input: 'input-files', select: 'accept-files' },
 };
+
+// ふつうの写真でも出るので、注意(黄色)にはしない
+const NO_BOARD_NOTE = '黒板の文字は読めませんでした。電子小黒板の写真なのに出たときは、「設定と確認」→「写真を調べた結果」を見てください。';
 
 export function connectPhotoEntrances() {
   for (const [kind, { label, input, select }] of Object.entries(ENTRANCES)) {
@@ -58,7 +61,8 @@ async function importPhotos(files, entrance) {
   if (added.length > 0) highlightCard(added[0].id); // どこに入ったか分かるように
   // 確かめてほしいことがあるときは、読み終わるまで残す
   const kindWithNotes = notes.length > 0 ? 'warning' : 'info';
-  showMessage([`${imported.length}枚を取り込みました。`, ...notes, ...failures].join('\n'), failures.length > 0 ? 'error' : kindWithNotes);
+  const noBoard = imported.length > 0 && !imported.some(({ board }) => hasBoardText(board)) ? [NO_BOARD_NOTE] : [];
+  showMessage([`${imported.length}枚を取り込みました。`, ...noBoard, ...notes, ...failures].join('\n'), failures.length > 0 ? 'error' : kindWithNotes);
   await saveNow();
 }
 

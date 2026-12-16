@@ -2,8 +2,12 @@
 // 項目の名前は、PhotoManager(iPad)で撮った本物の写真で 2026-12-15 に確かめたもの。
 // 施工管理値は、文字が入った写真をまだ見ていないので読まない。受注者は、表紙の会社名を別に持っているので使わない。
 
+import { findXmpTexts, readXmpFields } from './xmp.js';
+
 // 別のアプリの情報にも Title などの同じ名前があるので、小黒板の情報だと分かる印があるときだけ読む
 const BOARD_SCHEMA = 'dcpadv.org/schema/';
+const BOARD_NAMESPACE = /dcpadv\.org\/schema\/[^/]+\/photoinfo\/?$/;
+const BOARD_FIELDS = ['ConstructionName', 'ShootingSpot', 'ConstructionType', 'MiddleClassification', 'Title'];
 // PhotoManager で工事名を決めずに撮ったときに入る文字。本当の工事名ではないので表紙には入れない
 const UNSET_CONSTRUCTION_NAMES = ['(新しい工事)'];
 
@@ -23,6 +27,12 @@ export function readBoard(xmp) {
   };
 }
 
+/** ExifReader で読めなかったときの予備。写真の中身(bytes)から直接探す。小黒板の情報が無ければ null。 */
+export function readBoardFromBytes(bytes) {
+  const text = findXmpTexts(bytes).find((xmp) => xmp.includes(BOARD_SCHEMA));
+  return text ? readBoard(readXmpFields(text, BOARD_NAMESPACE, BOARD_FIELDS)) : null;
+}
+
 const oneLine = (text) => text.split(/\s*\n\s*/).join(' ');
 
 /**
@@ -35,6 +45,9 @@ export function boardToCaption(board) {
   return { category, title: title.trim(), details: details.join('\n') };
 }
 
+/** 読めた文字が1つでもあるか(全部空欄の黒板もあるため)。 */
+export const hasBoardText = (board) => Boolean(board) && Object.values(board).some(Boolean);
+
 /**
  * 取り込んだ写真の黒板の工事名を、表紙の工事名と見比べる。
  * imported: [{ fileName, board }] / coverNames: 表紙の工事名(2行)
@@ -42,9 +55,14 @@ export function boardToCaption(board) {
  * 入力済みの表紙は書き換えない。別の現場の写真が混ざったときに気づけるよう、違うものだけを知らせる。
  */
 export function reviewBoards(imported, coverNames) {
-  const readable = imported.filter(({ board }) => board && Object.values(board).some(Boolean));
+  const readable = imported.filter(({ board }) => hasBoardText(board));
   if (readable.length === 0) return { coverName: '', notes: [] };
   const notes = [`${readable.length}枚は黒板の文字を読みました。入った文字を確かめてください。`];
+  // 一部だけ読めないのは、別の撮り方・受け取り方の写真が混ざった印なので、名前まで知らせる
+  const unreadable = imported.filter((photo) => !readable.includes(photo));
+  if (unreadable.length > 0) {
+    notes.push(`黒板の文字を読めなかった写真があります。作業区分を確かめ、状況は手で入れてください: ${shortList(unreadable.map((photo) => photo.fileName))}`);
+  }
   const unset = readable.filter(({ board }) => UNSET_CONSTRUCTION_NAMES.includes(board.constructionName));
   const named = readable.filter((photo) => photo.board.constructionName && !unset.includes(photo));
 
