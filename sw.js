@@ -1,7 +1,7 @@
 // Service Worker: アプリの部品を iPad に保管し、電波が無くても開けるようにする。
 // 部品を1つでも変えたら、ここと js/config.js の APP_VERSION を一緒に上げる(上げないと iPad に届かない)。
 
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.3.2';
 
 // 同じ住所(GitHub Pages)に別のアプリや、このアプリの別の写しも置かれることがあるので、
 // 置き場所のフォルダまで名前に入れて、自分の保管分だけを片付ける

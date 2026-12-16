@@ -17,8 +17,8 @@ const ENTRANCES = {
   files: { label: 'ファイルから', input: 'input-files', select: 'accept-files' },
 };
 
-// ふつうの写真でも出るので、注意(黄色)にはしない
-const NO_BOARD_NOTE = '黒板の文字は読めませんでした。電子小黒板の写真なのに出たときは、「設定と確認」→「写真を調べた結果」を見てください。';
+// ふつうの写真でも出るので、注意(黄色)にはしない。iPad は写真を選ぶ画面の「オプション」がオフだと、黒板の情報を外して渡してくる
+const NO_BOARD_NOTE = '黒板の文字は読めませんでした。電子小黒板の写真なのに出たときは、写真を選ぶ画面の「オプション」を変えて選び直してください（やり方は「設定と確認」→「黒板の文字が入らないとき」）。';
 
 export function connectPhotoEntrances() {
   for (const [kind, { label, input, select }] of Object.entries(ENTRANCES)) {

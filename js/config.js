@@ -3,7 +3,7 @@
 
 // アプリの版。部品を1つでも変えたら、sw.js の APP_VERSION と一緒に上げる
 // (2つがずれると、iPad に古い部品と新しい部品が混ざる。自動テストでもそろっているか確かめている)
-export const APP_VERSION = '0.3.1';
+export const APP_VERSION = '0.3.2';
 
 // 報告書用に縮小する写真の大きさと画質(PC版の config.json と同じ値)
 export const PHOTO_LONG_SIDE_PX = 1280;
