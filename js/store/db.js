@@ -6,6 +6,7 @@
 
 import { DATABASE_NAME, DATABASE_VERSION } from '../config.js';
 import { readHistory } from './history.js';
+import { dropHandedOverOutput } from './outputs-db.js';
 
 const DRAFT_KEY = 'current';
 const HISTORY_KEY = 'history';
@@ -81,30 +82,53 @@ export async function loadDraft() {
  * 下書き・まだ保存していない写真・消した写真を、必ず1つのまとまりで保存する
  * (一部だけ残ると、開き直したとき、説明だけあって写真が無い状態になるため)。
  * 別の画面が先に保存していたら、何も書かずに失敗させる(古い画面の入力で、新しい報告書を上書きしないため)。
+ * 容量が足りなければ、保存の画面へ渡し済みの控えを古い順に消して、やり直す。戻り値は、そのために消した控えの数(それでも失敗したら、エラーの droppedCount に入れる)。
  */
 export function saveDraft(draft, newPhotos = [], deletedPhotoIds = []) {
   const copy = structuredClone(draft); // 待っているあいだに入力が変わっても混ざらないように
+  // やり直しも同じ順番の中で行う。列の外でやり直すと、あとから来た新しい入力を、古い入力で上書きしてしまう
   return enqueue(async () => {
-    const nextStamp = `${Date.now()}-${Math.random()}`;
-    await runTransaction('readwrite', (drafts, photos, cancel) => {
-      const stampRequest = drafts.get(STAMP_KEY);
-      stampRequest.onsuccess = () => {
-        if ((stampRequest.result ?? null) !== knownStamp) {
-          cancel(Object.assign(new Error('別の画面で入力が変わっています。'), { name: CONFLICT_ERROR }));
-          return;
-        }
-        try {
-          deletedPhotoIds.forEach((id) => photos.delete(id)); // 先に消して、空きを作ってから入れる
-          newPhotos.forEach((photo) => photos.put(photo));
-          drafts.put(copy, DRAFT_KEY);
-          drafts.put(nextStamp, STAMP_KEY);
-        } catch (error) {
-          cancel(error); // ここでの失敗は自動では伝わらないので、原因を渡して全部取り消す
-        }
-      };
-    });
-    knownStamp = nextStamp; // 保存が確かに終わってから覚える
+    for (let droppedCount = 0; ; droppedCount += 1) {
+      try {
+        await writeDraft(copy, newPhotos, deletedPhotoIds);
+        return droppedCount;
+      } catch (error) {
+        if (error?.name !== 'QuotaExceededError' || !await makeRoom()) throw Object.assign(error, { droppedCount });
+      }
+    }
   });
+}
+
+/** 控えを1件消して空きを作る。消せなければ false(知らせるのは、元の容量不足のほう)。 */
+async function makeRoom() {
+  try {
+    return await dropHandedOverOutput();
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+}
+
+async function writeDraft(copy, newPhotos, deletedPhotoIds) {
+  const nextStamp = `${Date.now()}-${Math.random()}`;
+  await runTransaction('readwrite', (drafts, photos, cancel) => {
+    const stampRequest = drafts.get(STAMP_KEY);
+    stampRequest.onsuccess = () => {
+      if ((stampRequest.result ?? null) !== knownStamp) {
+        cancel(Object.assign(new Error('別の画面で入力が変わっています。'), { name: CONFLICT_ERROR }));
+        return;
+      }
+      try {
+        deletedPhotoIds.forEach((id) => photos.delete(id)); // 先に消して、空きを作ってから入れる
+        newPhotos.forEach((photo) => photos.put(photo));
+        drafts.put(copy, DRAFT_KEY);
+        drafts.put(nextStamp, STAMP_KEY);
+      } catch (error) {
+        cancel(error); // ここでの失敗は自動では伝わらないので、原因を渡して全部取り消す
+      }
+    };
+  });
+  knownStamp = nextStamp; // 保存が確かに終わってから覚える
 }
 
 /** 宛先・作業区分の履歴を読む(無ければ空の履歴)。履歴は無くても困らないので、失敗しても呼ぶ側は作業を止めないこと。 */
@@ -126,7 +150,7 @@ export function saveErrorMessage(error) {
       + 'この画面を閉じて開き直すと、新しいほうの続きから使えます(この画面だけに書いた内容は残りません)。';
   }
   if (error?.name === 'QuotaExceededError') {
-    return 'iPadの空き容量が足りないため保存できませんでした。不要な写真や動画を消してから、もう一度入力してください。';
+    return 'iPadの空き容量が足りないため保存できませんでした。「前に作った報告書」の要らない控えか、不要な写真や動画を消してから、もう一度入力してください。';
   }
-  return `保存できませんでした。このまま閉じると入力が消えます。先にExcelやPDFを作って共有してください(${error?.message ?? error})。`;
+  return `保存できませんでした。このまま閉じると入力が消えます。先にExcelやPDFを作り、「保存する」で渡してください(${error?.message ?? error})。`;
 }

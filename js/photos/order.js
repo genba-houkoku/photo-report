@@ -61,6 +61,19 @@ export function movePhoto(photos, from, to) {
   return result;
 }
 
+/**
+ * つかんだ写真を、目印の写真の前(after なら後ろ)に入れるときの移動先(movePhoto の to)。
+ * 同じ場所に戻るとき・もう無い写真のときは null(並べ替えも「元に戻す」の記録もしないように)。
+ */
+export function dropIndex(ids, movingId, targetId, after) {
+  const from = ids.indexOf(movingId);
+  const target = ids.indexOf(targetId);
+  if (from < 0 || target < 0 || from === target) return null;
+  // つかんだ写真を抜くと、それより後ろは1つずつ前へ詰まる
+  const to = target + (after ? 1 : 0) - (from < target ? 1 : 0);
+  return to === from ? null : to;
+}
+
 /** ids の順に並べた新しい配列。ids を控えた後に足した写真は最後に残し、消した写真は飛ばす(重複も消失もさせない)。 */
 export function orderByIds(photos, ids) {
   const remaining = new Map(photos.map((photo) => [photo.id, photo]));

@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="./css/style.css">
   <link rel="stylesheet" href="./css/photos.css">
   <link rel="stylesheet" href="./css/jusuiso.css">
+  <link rel="stylesheet" href="./css/sort.css">
+  <link rel="stylesheet" href="./css/preview.css">
   <script src="./vendor/exceljs.min.js" defer></script>
   <script src="./vendor/pdf-lib.min.js" defer></script>
   <script src="./vendor/exif-reader.js" defer></script>
@@ -111,6 +113,14 @@
         <div id="outputs"></div>
       </section>
 
+      <!-- 作ったファイルの控え(中身は ui/saved-outputs.js が入れる。1件も無ければ出さない) -->
+      <details id="saved-outputs" class="card saved-outputs" hidden>
+        <summary><h2>前に作った報告書<span id="saved-outputs-count"></span></h2><span id="saved-outputs-unsaved" class="unsaved-count" hidden></span></summary>
+        <p class="note">作った物を、新しい順に10件まで自動で残しています。新規作成をしても消えません。</p>
+        <p id="saved-outputs-error" class="notice error" role="alert" hidden></p>
+        <div id="saved-outputs-list"></div>
+      </details>
+
       <!-- 写真の操作(写真か空欄があるときだけ出す) -->
       <section id="photo-tools" class="card photo-tools" aria-labelledby="photo-tools-title" hidden>
         <h2 id="photo-tools-title">写真</h2>
@@ -118,7 +128,8 @@
         <button type="button" class="button primary" data-entrance="files">＋ 写真を追加（ファイル）</button>
         <button id="add-blank" type="button" class="button outline">＋ 空欄を追加</button>
         <button id="sort-by-shot" type="button" class="button outline">撮影順に並べ替え</button>
-        <p class="note">番号を押すと移動先の番号を打てます。「空欄を追加」は写真・説明の無い枠（Excelでは枠線だけ）を最後に足します</p>
+        <button id="open-sort-dialog" type="button" class="button outline">一覧で並べ替え</button>
+        <p class="note">番号の下の「つかんで移動」を指で上下に動かすと、順番が変わります。番号を押すと移動先の番号を打てます。「一覧で並べ替え」なら全体を見ながら動かせます。「空欄を追加」は写真・説明の無い枠（Excelでは枠線だけ）を最後に足します</p>
       </section>
       <button id="go-settings" type="button" class="link-button">設定と確認へ ↓</button>
     </aside>
@@ -175,6 +186,22 @@
           </div>
         </details>
 
+        <details id="save-guide" class="fold-section">
+          <summary>保存先を決める(最初に1回)</summary>
+          <p>「保存する」で、いつも同じフォルダへ入るようにします。iPadに入っている「ショートカット」というアプリを使います。</p>
+          <ol class="steps">
+            <li>「ファイル」アプリを開き、iCloud Drive の中に「写真報告書」というフォルダを作る</li>
+            <li>「ショートカット」アプリを開き、「＋」を押して、「ファイルを保存」を探して足す</li>
+            <li>足した「ファイルを保存」の「保存先を尋ねる」を切り、保存先を 1 で作った「写真報告書」フォルダにする</li>
+            <li>「ⓘ」を押して「共有シートに表示」を入れ、名前を「報告書を保存」にする</li>
+            <li>このアプリに戻って「保存する」を押し、「報告書を保存」を選ぶ。「写真報告書」フォルダにファイルができていれば終わりです</li>
+          </ol>
+          <p>次からは、「保存する」→「報告書を保存」だけで同じフォルダへ入ります。</p>
+          <p class="note">ボタンの名前は iPad の版で少し違うことがあります。</p>
+          <h3>ショートカットを作らないとき</h3>
+          <p>「保存する」を押して「"ファイル"に保存」を選び、入れるフォルダを自分で選びます。</p>
+        </details>
+
         <details class="fold-section">
           <summary>写真を調べた結果</summary>
           <p>元の写真は読むだけで、書き換えません。この結果は、閉じると消えます。</p>
@@ -218,6 +245,30 @@
   <input id="input-photo-app" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="写真アプリから選ぶ">
   <input id="input-files" class="visually-hidden" type="file" multiple tabindex="-1" aria-label="ファイルから選ぶ">
 
+  <!-- 一覧で並べ替え(中身は ui/sort-dialog.js が入れる)。外枠は動かさず、写真の所だけが流れる -->
+  <dialog id="sort-dialog" class="dialog sort-dialog" aria-labelledby="sort-title" aria-describedby="sort-description">
+    <button type="button" class="dialog-close" aria-label="閉じる">×</button>
+    <div class="sort-heading">
+      <h2 id="sort-title">写真の並べ替え</h2>
+      <p id="sort-description" class="note">写真の下の「つかむ」を指で持ち、入れたい所で離します。3枚で1ページです。「×」で外せます</p>
+      <!-- すぐ消えるお知らせは、ボタンや写真を隠さないよう、題名と説明に重ねて出す -->
+      <div id="sort-passing-area" class="message-area passing-area" aria-live="polite"></div>
+    </div>
+    <div class="sort-tools">
+      <button type="button" class="button outline" data-entrance="photoApp"><span>＋ 写真を追加</span><span>（写真アプリ）</span></button>
+      <button type="button" class="button outline" data-entrance="files"><span>＋ 写真を追加</span><span>（ファイル）</span></button>
+      <button id="sort-add-blank" type="button" class="button outline">＋ 空欄を追加</button>
+      <button id="sort-undo" type="button" class="button outline">元に戻す</button>
+    </div>
+    <p id="sort-save-error" class="notice error" role="alert" hidden></p>
+    <div id="sort-message-area" class="message-area" aria-live="polite"></div>
+    <div id="sort-scroll" class="sort-scroll"><div id="sort-pages" class="sort-pages"></div></div>
+    <div class="dialog-buttons">
+      <button id="sort-apply" type="button" class="button primary">この順番にする</button>
+      <button id="sort-cancel" type="button" class="button outline">やめる</button>
+    </div>
+  </dialog>
+
   <!-- 写真を押したときの拡大 -->
   <dialog id="photo-viewer" class="photo-viewer" aria-label="写真の拡大表示">
     <button type="button" class="dialog-close" aria-label="閉じる">×</button>
@@ -233,7 +284,24 @@
     <button id="history-cancel" type="button" class="button outline">やめる</button>
   </dialog>
 
-  <!-- できあがり(中身は ui/outputs.js が入れる) -->
+  <!-- PDF の全画面プレビュー(中身は ui/preview.js が入れる)。上の帯は動かさず、ページだけが流れる -->
+  <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-file-name">
+    <div class="preview-bar">
+      <div class="preview-title">
+        <h2 id="preview-file-name"></h2>
+        <p id="preview-pages-text" class="note"></p>
+      </div>
+      <div class="preview-actions">
+        <button id="preview-close" type="button" class="button outline"></button>
+        <div id="preview-save"></div>
+      </div>
+    </div>
+    <p id="preview-save-error" class="notice error" role="alert" hidden></p>
+    <div id="preview-notices" class="preview-notices"></div>
+    <div id="preview-scroll" class="preview-scroll"><div id="preview-pages" class="preview-pages"></div></div>
+  </dialog>
+
+  <!-- できあがり(Excel。中身は ui/outputs.js が入れる) -->
   <dialog id="done-dialog" class="dialog" aria-labelledby="done-title">
     <button type="button" class="dialog-close" aria-label="閉じる">×</button>
     <div class="done-check" aria-hidden="true">✓</div>

@@ -4,6 +4,7 @@ import { APP_VERSION } from './config.js';
 import { hasUnsavedTimer, restoreDraft, saveNow, session } from './session.js';
 import { isHomeScreenApp } from './share.js';
 import { finishStart } from './ui/busy.js';
+import { connectCardDrag } from './ui/card-drag.js';
 import { copyCheckResults } from './ui/check-results.js';
 import { connectControls } from './ui/controls.js';
 import { connectForm, setTodayIfUntouched } from './ui/cover-form.js';
@@ -15,6 +16,9 @@ import { connectNewReport } from './ui/new-report.js';
 import { connectPhotoEntrances } from './ui/photo-import.js';
 import { connectPhotoList } from './ui/photo-list.js';
 import { connectPhotoViewer } from './ui/photo-viewer.js';
+import { connectPreview } from './ui/preview.js';
+import { connectSavedOutputs } from './ui/saved-outputs.js';
+import { connectSortDialog } from './ui/sort-dialog.js';
 import { renderStatus } from './ui/status.js';
 import { connectSummary } from './ui/summary.js';
 import { connectUpdate } from './ui/update-notice.js';
@@ -71,13 +75,17 @@ async function start() {
   setTodayIfUntouched();
   connectForm();
   connectPhotoList();
+  connectCardDrag();
+  connectSortDialog();
   connectPhotoViewer();
+  connectPreview();
   connectPhotoEntrances();
   connectSummary();
   connectMakers();
   connectNewReport();
   connectSettings();
   startHistory();
+  connectSavedOutputs();
   // 画面を離れる直前に、まだ保存していない入力を急いで保存する(iPadは裏に回ったアプリを止めることがある)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && hasUnsavedTimer()) saveNow();

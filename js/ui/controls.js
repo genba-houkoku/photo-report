@@ -1,4 +1,5 @@
-// 今の状態から、押せるボタンと触れる欄を決める。ここ以外では、これらの disabled と inert を書き換えない。
+// 今の状態から、押せるボタンと触れる欄を決める。ここ以外では、これらの disabled と inert を書き換えない
+// (「一覧で並べ替え」の小窓の中は、写真を足す2つのボタンだけがここで、ほかは sort-dialog.js が決める)。
 
 import { onDraftChanged, session } from '../session.js';
 import { onWorkChanged, workState } from './busy.js';
@@ -23,6 +24,7 @@ export function refreshControls() {
   // 空欄だけの報告書も作れる。回している途中で作ると、回す前の向きで入ってしまうので待ってもらう
   for (const id of ['make-excel', 'make-pdf']) byId(id).disabled = isLocked || isRotating || photos.length === 0;
   byId('sort-by-shot').disabled = isLocked || photos.length < 2;
+  byId('open-sort-dialog').disabled = isLocked || isRotating || photos.length < 2;
   // 始まらない不具合があっても直した版を受け取れるように、「今すぐ更新」は始まる前でも押せる
   byId('apply-update').disabled = isUpdating || isRotating || !['', 'start'].includes(kind);
 

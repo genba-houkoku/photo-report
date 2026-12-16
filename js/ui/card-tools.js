@@ -6,6 +6,7 @@ import { rotatePhoto } from '../photos/resize.js';
 import { draftChanged, putPhoto, session } from '../session.js';
 import { changeRotatingCount } from './busy.js';
 import { element } from './dom.js';
+import { buildDragHandle } from './drag.js';
 import { askConfirm, showMessage } from './messages.js';
 import { rememberOrder } from './undo.js';
 
@@ -18,10 +19,10 @@ function chip(textContent, className, onClick) {
 }
 
 // ============================================================
-// 番号で移動
+// 番号で移動・つかむ所
 // ============================================================
 /**
- * 番号のボタンと、押すと開く「移動先の番号」の欄。写真カードと空欄カードで同じものを使う。
+ * 番号のボタンと、押すと開く「移動先の番号」の欄、その下の「つかむ所」(動きは card-drag.js)。写真カードと空欄カードで同じものを使う。
  * iPhone の数字キーボードには改行キーが無いので「移動」「やめる」を付け、欄から離れても閉じない。
  */
 export function buildNumberMove(photo, onMoved) {
@@ -79,7 +80,8 @@ export function buildNumberMove(photo, onMoved) {
       move();
     }
   });
-  return { badge, row };
+  const handle = buildDragHandle('つかんで上下に動かすと順番が変わります。番号のボタンでも移動できます', 'つかんで', '移動');
+  return { badge, column: element('div', { className: 'handle-column' }, badge, handle), row };
 }
 
 // ============================================================

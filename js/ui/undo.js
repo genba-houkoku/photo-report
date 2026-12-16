@@ -53,20 +53,27 @@ export function connectUndo(onUndone) {
   });
 }
 
-async function undoOnce(onUndone) {
-  // 小窓の裏や作業中に並びが変わると、見えている内容と食い違うので受け付けない
-  if (isWorking() || document.querySelector('dialog[open]')) return;
-  document.activeElement?.blur(); // 打ちかけの欄を先に確定させる
+/** いちばん新しい記録を1つ戻す。戻り値は UndoHistory.undo と同じ(戻せなければ null)。描き直しと保存は呼ぶ側。 */
+export function undoLatest() {
   const undone = history.undo(session.draft.photos);
-  if (!undone) {
-    showMessage('これ以上は戻せません。');
-    return;
-  }
+  if (!undone) return null;
   session.draft.photos = undone.photos;
   const record = undone.restored && removedRecords.get(undone.restored.id);
   if (record) putPhoto(record);
   forgetLostRecords();
   draftChanged();
+  return undone;
+}
+
+async function undoOnce(onUndone) {
+  // 小窓の裏や作業中に並びが変わると、見えている内容と食い違うので受け付けない(「一覧で並べ替え」の中は sort-dialog.js が受け持つ)
+  if (isWorking() || document.querySelector('dialog[open]')) return;
+  document.activeElement?.blur(); // 打ちかけの欄を先に確定させる
+  const undone = undoLatest();
+  if (!undone) {
+    showMessage('これ以上は戻せません。');
+    return;
+  }
   onUndone(undone.movedId);
   if (undone.message) showMessage(undone.message);
   await saveNow(); // 写真の中身も戻るので、待たずに保存する

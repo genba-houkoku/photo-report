@@ -15,9 +15,11 @@ const JUSUISO_PAGE_COUNT = 2; // 受水槽の「報告書」「点検結果」�
 
 const cards = new Map(); // 写真の id → buildPhotoCard / buildBlankCard が返したもの
 let dividers = [];
+const renderListeners = [];
 
 export function connectPhotoList() {
-  for (const id of ['add-blank', 'add-blank-empty']) byId(id).addEventListener('click', addBlank);
+  // どこに入ったか分かるように、足した空欄まで動かして光らせる
+  for (const id of ['add-blank', 'add-blank-empty']) byId(id).addEventListener('click', () => highlightCard(appendBlank().id));
   byId('sort-by-shot').addEventListener('click', sortByShot);
   connectUndo((movedId) => {
     renderPhotoList();
@@ -25,6 +27,11 @@ export function connectPhotoList() {
   });
   onDraftChanged(refreshDividers); // 受水槽のスイッチで、何枚目の紙かが変わるため
   startNewList();
+}
+
+/** 一覧を描き直すたびに呼ぶ関数を足す(開いている「一覧で並べ替え」の小窓を、同じ写真に合わせるため)。 */
+export function onPhotoListRendered(listener) {
+  renderListeners.push(listener);
 }
 
 /** 報告書が入れ替わったとき(開いたとき・新規作成)に呼ぶ。前の報告書の写真の中身は、ここで全部手放す。 */
@@ -44,7 +51,7 @@ const cardActions = {
     renderPhotoList();
     highlightCard(photo.id);
   },
-  onDelete: removePhoto,
+  onDelete: (photo) => removePhoto(photo),
   onListChanged: renderPhotoList,
   onRotated: () => renderPhotoList(),
   onDateInput: copyFirstDateOnce,
@@ -64,7 +71,11 @@ export function renderPhotoList() {
   }
   dividers = [];
   const nodes = photos.flatMap((photo, index) => {
-    if (!cards.has(photo.id)) cards.set(photo.id, (photo.blank ? buildBlankCard : buildPhotoCard)(photo, cardActions));
+    if (!cards.has(photo.id)) {
+      const entry = (photo.blank ? buildBlankCard : buildPhotoCard)(photo, cardActions);
+      entry.card.dataset.id = photo.id; // つかんで動かすときの見分け
+      cards.set(photo.id, entry);
+    }
     const { card, refresh } = cards.get(photo.id);
     refresh(index + 1);
     if (index % PHOTOS_PER_PAGE !== 0) return [card];
@@ -76,6 +87,7 @@ export function renderPhotoList() {
   refreshDividers();
   byId('empty-drop').hidden = photos.length > 0;
   byId('photo-tools').hidden = photos.length === 0;
+  renderListeners.forEach((listener) => listener());
 }
 
 /** 場所の変わらないカードには触らない(外して入れ直すと、入力中の欄からカーソルが外れるため)。 */
@@ -95,11 +107,11 @@ function refreshDividers() {
   });
 }
 
-/** 指定の写真まで画面を動かし、カードを光らせて場所を知らせる。 */
-export function highlightCard(id) {
+/** 指定の写真まで画面を動かし、カードを光らせて場所を知らせる。block が 'nearest' なら、もう見えているときは動かさない。 */
+export function highlightCard(id, block = 'center') {
   const card = cards.get(id)?.card;
   if (!card) return;
-  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  card.scrollIntoView({ behavior: 'smooth', block });
   card.classList.remove('flash');
   void card.offsetWidth; // 続けて呼ばれても光らせる動きを最初からやり直すため(一度描かせる)
   card.classList.add('flash');
@@ -161,13 +173,13 @@ function finishFirstDateCopy(photo) {
 // ============================================================
 // 削除・空欄の追加・撮影順
 // ============================================================
-async function removePhoto(photo) {
-  const number = session.draft.photos.indexOf(photo) + 1;
+/** 確かめてから外す。外したら true。number は、小窓の中だけで並べ替えた途中の番号を見せたいときに渡す。 */
+export async function removePhoto(photo, number = session.draft.photos.indexOf(photo) + 1) {
   const noun = photo.blank ? '空欄' : '写真';
   const isAgreed = await askConfirm(
     `${number}番の${noun}を報告書から外しますか？${photo.blank ? '' : '\n（撮影した元の写真は消えません）'}`, '外す');
   const index = session.draft.photos.indexOf(photo);
-  if (!isAgreed || index < 0 || isWorking()) return;
+  if (!isAgreed || index < 0 || isWorking()) return false;
   rememberRemoval(photo, index, session.photoData.get(photo.id));
   session.draft.photos = session.draft.photos.filter((other) => other !== photo);
   if (!photo.blank) removePhotoData(photo.id);
@@ -175,17 +187,18 @@ async function removePhoto(photo) {
   draftChanged();
   renderPhotoList();
   showMessage(`${number}番の${noun}を外しました（間違えたときは「元に戻す」で戻せます）。`);
-  await saveNow();
+  saveNow(); // 終わりは待たない(外したことを、呼んだ側がすぐ「元に戻す」の記録に入れられるように)
+  return true;
 }
 
-/** 一覧の最後に足し、どこに入ったか分かるように、その空欄まで動かして光らせる。 */
-function addBlank() {
+/** 空欄の枠を一覧の最後に足して返す。 */
+export function appendBlank() {
   const blank = newBlank(newId());
   session.draft.photos = [...session.draft.photos, blank];
   rememberAddition(blank);
   draftChanged();
   renderPhotoList();
-  highlightCard(blank.id);
+  return blank;
 }
 
 async function sortByShot() {

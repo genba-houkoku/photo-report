@@ -16,7 +16,7 @@ import { openPhotoViewer } from './photo-viewer.js';
  * 戻り値: { card, inputs, refresh(番号) = 今の中身を映す, release() = 写真のメモリを返す }
  */
 export function buildPhotoCard(photo, actions) {
-  const { badge, row: moveRow } = buildNumberMove(photo, actions.onMoved);
+  const { badge, column, row: moveRow } = buildNumberMove(photo, actions.onMoved);
   const thumbnail = buildThumbnail(photo, actions.onRotated);
   const inputs = {
     date: element('input', { type: 'date', className: 'date-input' }),
@@ -38,7 +38,7 @@ export function buildPhotoCard(photo, actions) {
   const deleteButton = element('button', { type: 'button', className: 'button danger delete-button', textContent: '削除' });
 
   const card = element('article', { className: 'photo-card' },
-    badge, thumbnail.figure,
+    column, thumbnail.figure,
     element('div', { className: 'photo-fields' },
       element('div', { className: 'field-row' },
         dateField, field('作業区分（【 】は自動）', inputs.category, 'category-field'), field('状況', inputs.title, 'title-field')),

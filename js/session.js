@@ -22,6 +22,7 @@ export const session = {
 // 写真1枚につき最後の変更だけを持つ。失敗したら残るので、次の保存でもう一度試す
 const pendingPhotoChanges = new Map();
 const draftListeners = [];
+const copiesDroppedListeners = [];
 let saveTimer = null;
 // 新規作成で保管庫を入れ替えているあいだは true。このあいだに保存すると、前の報告書が新しい報告書の後に書かれてしまう
 let isReplacing = false;
@@ -32,6 +33,11 @@ let isReplacing = false;
 /** 入力が変わるたびに呼ぶ関数を足す(できたファイルを消すなど、ほかの部品の後始末に使う)。 */
 export function onDraftChanged(listener) {
   draftListeners.push(listener);
+}
+
+/** 下書きを保存する空きを作るために、前に作った報告書の控えを消したとき、消した数を渡して呼ぶ関数を足す。 */
+export function onCopiesDropped(listener) {
+  copiesDroppedListeners.push(listener);
 }
 
 /** 入力を変えたら必ず呼ぶ。入力の手が止まってから保存する。 */
@@ -81,7 +87,7 @@ export async function saveNow() {
   const sentChanges = [...pendingPhotoChanges];
   const records = sentChanges.filter(([, change]) => change.kind === 'put').map(([, change]) => change.record);
   const deletedIds = sentChanges.filter(([, change]) => change.kind === 'delete').map(([id]) => id);
-  return reportSave(saveDraft(session.draft, records, deletedIds).then(() => {
+  return reportSave(saveAndTell(session.draft, records, deletedIds).then(() => {
     for (const [id, change] of sentChanges) {
       // 保存しているあいだに同じ写真がまた変わっていたら、新しい変更はまだ伝えていないので残す
       if (pendingPhotoChanges.get(id) === change) pendingPhotoChanges.delete(id);
@@ -89,17 +95,35 @@ export async function saveNow() {
   }));
 }
 
+/** 保存する。空きを作るために控えを消したら、保存できてもできなくても知らせる(黙って減らさない)。 */
+async function saveAndTell(draft, newPhotos, deletedIds) {
+  let count = 0;
+  try {
+    count = await saveDraft(draft, newPhotos, deletedIds);
+  } catch (error) {
+    count = error.droppedCount ?? 0;
+    throw error;
+  } finally {
+    if (count > 0) copiesDroppedListeners.forEach((listener) => listener(count));
+  }
+}
+
+/** 保存の失敗の赤い帯。「一覧で並べ替え」とプレビューを開いていると上の帯は隠れるので、その中にも同じものを出す。 */
+function showSaveError(text) {
+  for (const id of ['save-error', 'sort-save-error', 'preview-save-error']) showNotice(byId(id), text);
+}
+
 /** 保存の結果を画面に出す。失敗は赤い帯で出し、次に保存できるまで消さない。 */
 async function reportSave(saving) {
   try {
     await saving;
     if (!hasUnsavedTimer()) byId('save-state').textContent = `保存しました(${new Date().toLocaleTimeString('ja-JP')})`;
-    showNotice(byId('save-error'), '');
+    showSaveError('');
     return true;
   } catch (error) {
     console.error(error);
     byId('save-state').textContent = '保存できていません';
-    showNotice(byId('save-error'), saveErrorMessage(error));
+    showSaveError(saveErrorMessage(error));
     return false;
   }
 }
@@ -115,7 +139,7 @@ export async function replaceDraft(next) {
   if (session.storageMode === 'ready') {
     isReplacing = true;
     try {
-      await saveDraft(next, [], [...new Set([...session.photoData.keys(), ...pendingPhotoChanges.keys()])]);
+      await saveAndTell(next, [], [...new Set([...session.photoData.keys(), ...pendingPhotoChanges.keys()])]);
     } finally {
       isReplacing = false;
     }
@@ -125,7 +149,7 @@ export async function replaceDraft(next) {
   pendingPhotoChanges.clear(); // 残すと、前の報告書の写真が次の保存で保管庫に戻ってしまう
   session.revision += 1;
   byId('save-state').textContent = session.storageMode === 'ready' ? 'まだ何も入力されていません' : NOT_SAVING_MESSAGE;
-  showNotice(byId('save-error'), '');
+  showSaveError('');
 }
 
 // ============================================================

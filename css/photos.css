@@ -32,9 +32,9 @@
 /* ===== 写真1枚ごとのカード ===== */
 .photo-card {
   display: grid;
-  grid-template-columns: 48px 180px minmax(0, 1fr) auto;
+  grid-template-columns: 56px 180px minmax(0, 1fr) auto;
   grid-template-areas: "move move move move" "badge thumb fields delete";
-  column-gap: 16px;
+  column-gap: 12px;
   align-items: start;
   margin-bottom: 14px;
   padding: 14px 16px;
@@ -102,7 +102,7 @@
 @media (max-width: 1240px) {
   /* 削除は写真の下の空きに置く(右に置くとカードが高くなり、よく使うボタンにも近づくため) */
   .photo-card {
-    grid-template-columns: 48px 180px minmax(0, 1fr);
+    grid-template-columns: 56px 180px minmax(0, 1fr);
     grid-template-rows: auto auto 1fr;
     grid-template-areas: "move move move" "badge thumb fields" "delete delete fields";
   }
@@ -112,7 +112,7 @@
 }
 @media (max-width: 640px) {
   .photo-card {
-    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-columns: 56px minmax(0, 1fr);
     grid-template-rows: none;
     grid-template-areas: "move move" "badge thumb" "fields fields" "delete delete";
     padding: 12px;

@@ -14,16 +14,30 @@ import {
 import { canvasToBlob, releaseCanvas } from '../photos/resize.js';
 import { captionText, coverContent, constructionNameOneLine, REPORT_TITLE } from '../text/caption.js';
 import { wrapText } from '../text/width.js';
+import { createPreviewMaker } from './preview-page.js';
 
 const PAGE_WIDTH_PT = mmToPt(PAPER_WIDTH_MM);
 const PAGE_HEIGHT_PT = mmToPt(PAPER_HEIGHT_MM);
 const PIXELS_PER_PT = PDF_OVERLAY_DPI / PT_PER_INCH;
 
 /**
- * 戻り値: { bytes, warnings }。onProgress(今のページ, 全ページ) で進み具合を知らせる。
+ * 戻り値: { bytes, warnings, previewPages }。onProgress(今のページ, 全ページ) で進み具合を知らせる。
+ * previewPages は画面で見直す絵 [{ jpeg: ArrayBuffer, width, height }](1ページ1枚)。絵だけ作れなかったときは [] で、warnings に知らせが入る。
  * report.jusuiso があれば、表紙の次に受水槽の2ページ(報告書・点検結果)を入れる。
  */
-export async function buildPdf(PDFLib, report, { company, onProgress = () => {} }) {
+export async function buildPdf(PDFLib, report, options) {
+  const preview = createPreviewMaker(PAGE_WIDTH_PT, PAGE_HEIGHT_PT);
+  try {
+    const { bytes, warnings } = await buildPages(PDFLib, report, options, preview);
+    const { previewPages, warnings: previewWarnings } = preview.result();
+    return { bytes, warnings: [...warnings, ...previewWarnings], previewPages };
+  } finally {
+    preview.close();
+  }
+}
+
+/** PDF の全ページを作る。preview には、PDF に貼るのと同じものを同じ順番で渡す。 */
+async function buildPages(PDFLib, report, { company, onProgress = () => {} }, preview) {
   if (report.jusuiso) checkSeal(company.sealPng);
   const pdf = await PDFLib.PDFDocument.create();
   pdf.setTitle(`${constructionNameOneLine(report.constructionName)} ${REPORT_TITLE}`);
@@ -37,13 +51,17 @@ export async function buildPdf(PDFLib, report, { company, onProgress = () => {} 
 
   onProgress(1, totalPages);
   const coverPage = pdf.addPage([PAGE_WIDTH_PT, PAGE_HEIGHT_PT]);
-  await drawOverlay(pdf, coverPage, (context) => drawCover(context, cover));
+  await preview.startPage();
+  await drawOverlay(pdf, coverPage, preview, (context) => drawCover(context, cover));
+  await preview.finishPage();
 
   for (const [index, model] of jusuisoPages.entries()) {
     onProgress(index + 2, totalPages);
     const page = pdf.addPage([PAGE_WIDTH_PT, PAGE_HEIGHT_PT]);
-    await drawOverlay(pdf, page, (context) => drawModelPage(context, model));
-    if (model.seal) await placeSeal(pdf, page, model.seal, company.sealPng);
+    await preview.startPage();
+    await drawOverlay(pdf, page, preview, (context) => drawModelPage(context, model));
+    if (model.seal) await placeSeal(pdf, page, preview, model.seal, company.sealPng);
+    await preview.finishPage();
   }
 
   for (let pageIndex = 0; pageIndex < photoPages; pageIndex += 1) {
@@ -51,10 +69,11 @@ export async function buildPdf(PDFLib, report, { company, onProgress = () => {} 
     const page = pdf.addPage([PAGE_WIDTH_PT, PAGE_HEIGHT_PT]);
     const first = pageIndex * FRAMES_PER_PAGE;
     const photos = report.photos.slice(first, first + FRAMES_PER_PAGE);
+    await preview.startPage();
     for (const [slot, photo] of photos.entries()) {
-      if (!photo.blank) await placePhoto(pdf, page, slot, photo, first + slot + 1);
+      if (!photo.blank) await placePhoto(pdf, page, preview, slot, photo, first + slot + 1);
     }
-    await drawOverlay(pdf, page, (context) => {
+    await drawOverlay(pdf, page, preview, (context) => {
       photos.forEach((photo, slot) => {
         const hiddenLines = drawFrame(context, slot, captionText(photo, report.constructionName));
         if (hiddenLines > 0) {
@@ -63,12 +82,13 @@ export async function buildPdf(PDFLib, report, { company, onProgress = () => {} 
         }
       });
     });
+    await preview.finishPage();
   }
   return { bytes: await pdf.save(), warnings };
 }
 
 /** 社印を文字の上に重ねる。背景が透明な画像なので、下の文字は透けて見える。 */
-async function placeSeal(pdf, page, seal, sealPng) {
+async function placeSeal(pdf, page, preview, seal, sealPng) {
   let image;
   try {
     image = await pdf.embedPng(sealPng);
@@ -79,9 +99,10 @@ async function placeSeal(pdf, page, seal, sealPng) {
     x: seal.left, y: PAGE_HEIGHT_PT - seal.top - seal.height, width: seal.width, height: seal.height,
   });
   await image.embed();
+  await preview.placeImage(sealPng, 'image/png', seal);
 }
 
-async function placePhoto(pdf, page, slot, photo, number) {
+async function placePhoto(pdf, page, preview, slot, photo, number) {
   const { photo: frame } = frameRectOnPaper(slot);
   const rect = fitInFrame(frame.width, frame.height, photo.width, photo.height);
   let image;
@@ -97,10 +118,13 @@ async function placePhoto(pdf, page, slot, photo, number) {
     height: mmToPt(rect.height),
   });
   await image.embed();
+  await preview.placeImage(photo.jpeg, 'image/jpeg', {
+    left: mmToPt(frame.left + rect.left), top: mmToPt(frame.top + rect.top), width: mmToPt(rect.width), height: mmToPt(rect.height),
+  });
 }
 
-/** 用紙1枚分の透明な絵に draw で描き、ページ全体に重ねる。 */
-async function drawOverlay(pdf, page, draw) {
+/** 用紙1枚分の透明な絵に draw で描き、ページ全体に重ねる。プレビューにも同じ絵を重ねる。 */
+async function drawOverlay(pdf, page, preview, draw) {
   const canvas = document.createElement('canvas');
   try {
     canvas.width = Math.round(PAGE_WIDTH_PT * PIXELS_PER_PT);
@@ -110,6 +134,7 @@ async function drawOverlay(pdf, page, draw) {
     context.fillStyle = '#000000';
     context.strokeStyle = '#000000';
     draw(context);
+    await preview.placeOverlay(canvas); // PNG を開き直さず、メモリを返す前の同じ絵をそのまま使う
     const png = await canvasToBlob(canvas, 'image/png');
     releaseCanvas(canvas); // 次の重い処理の前にメモリを返す
     const image = await pdf.embedPng(await png.arrayBuffer());

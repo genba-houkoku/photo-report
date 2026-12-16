@@ -1,0 +1,79 @@
+/* PDF の全画面プレビュー・「前に作った報告書」(控えの一覧)・保存先を決める手順 */
+
+/* ===== 全画面プレビュー =====
+   上の帯は動かさず、ページの所だけを流す(「保存する」がいつでも押せるように) */
+.preview-dialog { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: none; background: var(--bg); color: var(--text); overflow: hidden; }
+.preview-dialog[open] { display: flex; flex-direction: column; }
+.preview-dialog > * { flex: none; }
+/* 裏の画面が、指の動きにつられて流れないように */
+html:has(.preview-dialog[open]) { overflow: hidden; }
+
+.preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  /* ホーム画面から開くと時計の列の下にもぐるので、その分をあける */
+  padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+}
+.preview-title { min-width: 0; }
+/* 長い工事名で帯が高くなり、ページが見えなくならないように2行で切る(全部の名前は「仕上がり」と控えの一覧で見られる) */
+.preview-title h2 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+.preview-title .note span { display: inline-block; } /* 折り返すときは、文の切れ目で */
+.preview-actions { display: grid; flex: none; grid-template-columns: 130px 170px; gap: 16px; }
+.preview-actions .button { width: 100%; min-height: 54px; margin: 0; padding: 8px 6px; font-size: 18px; }
+.preview-dialog > .notice { margin: 10px 16px 0; }
+/* 注意が多くても、ページを見る場所を残す */
+.preview-notices { max-height: 34%; overflow-y: auto; overscroll-behavior: contain; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+.preview-notices > * { margin: 10px 0; }
+.preview-notices .warning-box { white-space: pre-wrap; }
+
+.preview-scroll { flex: 1; min-height: 0; padding: 12px max(12px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); overflow: auto; overflow-anchor: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.preview-pages { width: min(820px, 100%); margin: 0 auto; }
+.preview-pages.zoomed { width: min(1640px, 200%); }
+.preview-page { margin: 0 0 18px; }
+.preview-page figcaption { margin-top: 4px; color: var(--sub-text); font-size: 15px; text-align: center; }
+/* 2倍のときは横にも動かすので、ページ番号は見えている所の左端に残す */
+.zoomed .preview-page figcaption { position: sticky; left: 0; width: max-content; padding: 0 8px; }
+.preview-paper { display: block; position: relative; width: 100%; padding: 0; border: 1px solid var(--input-border); background: #fff; color: var(--sub-text); font: inherit; cursor: zoom-in; touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.zoomed .preview-paper { cursor: zoom-out; }
+.preview-paper img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.preview-empty { margin: 24px 0; padding: 24px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); font-size: 17px; text-align: center; white-space: pre-line; }
+
+/* ===== 前に作った報告書(控えの一覧) ===== */
+.saved-outputs { padding-block: 8px; }
+.saved-outputs[open] { padding-bottom: 18px; }
+.saved-outputs > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 52px; list-style: none; }
+.saved-outputs > summary::-webkit-details-marker { display: none; }
+/* 開く・閉じるの印は「設定と確認」と同じ形にする */
+.saved-outputs > summary::before { content: '▶\FE0E'; flex: none; width: 1.2em; color: var(--blue); }
+.saved-outputs[open] > summary::before { content: '▼'; }
+.saved-outputs > summary h2 span { font-weight: normal; }
+.unsaved-count { margin-left: auto; padding: 1px 8px; border-radius: 4px; background: var(--warn-bg); color: #5C4300; }
+.saved-output { margin-top: 12px; padding: 12px; border: 1px solid var(--input-border); border-radius: 6px; }
+.saved-output h3 { margin: 0 0 6px; }
+.saved-output .note { white-space: pre-line; overflow-wrap: anywhere; }
+.saved-kind { display: inline-block; padding: 0 8px; border: 1px solid; border-radius: 4px; font-size: 14px; }
+.saved-kind.pdf { color: var(--red-dark); }
+.saved-kind.excel { color: #1B5520; }
+.saved-state { margin: 8px 0; padding: 6px 10px; border-radius: 4px; background: var(--warn-bg); color: #5C4300; font-weight: bold; }
+.saved-state.done { background: var(--green-light); color: #1B5520; }
+.saved-buttons { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 12px; }
+.saved-buttons .button { width: 100%; min-height: 50px; margin: 0; padding-inline: 6px; }
+.saved-delete { margin-top: 20px; text-align: right; } /* 「保存する」と押し間違えないように、離して右端に置く */
+.preview-again { width: 100%; margin-top: 10px; }
+
+/* ===== 保存先を決める手順 ===== */
+.steps { margin: 12px 0; padding-left: 1.6em; }
+.steps li { margin-bottom: 12px; padding-left: 4px; }
+.steps li::marker { color: var(--blue); font-weight: bold; }
+
+/* ===== 幅が狭いとき: ボタンを題名の下に並べる ===== */
+@media (max-width: 720px) {
+  .preview-bar { flex-direction: column; align-items: stretch; padding-inline: 12px; }
+  .preview-title h2 { font-size: 16px; }
+  .preview-actions { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .preview-scroll { padding-inline: 8px; }
+}

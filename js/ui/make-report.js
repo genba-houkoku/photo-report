@@ -1,4 +1,4 @@
-// Excel・PDF を作る(今の入力からと、見本から)。できたファイルの表示と共有は outputs.js。
+// Excel・PDF を作る(今の入力からと、見本から)。できたファイルの表示と保存は outputs.js。
 
 import { companyWarnings, prepareCompany } from '../company.js';
 import { buildExcel } from '../excel/build.js';
@@ -43,7 +43,10 @@ export function connectMakers() {
     });
   }
   onDraftChanged(() => {
-    if (discardReportOutputs()) showMessage('入力を変えたので、前に作ったファイルを消しました。もう一度作ってください。');
+    const discarded = discardReportOutputs();
+    if (!discarded) return;
+    showMessage('入力を変えたので、できたファイルを片付けました。もう一度作ってください。'
+      + (discarded.allKept ? '\n変える前の物は「前に作った報告書」に残っています。' : ''));
   });
 }
 
@@ -72,7 +75,7 @@ async function make(kind, isSample) {
 
   showMessage(`${kind === 'excel' ? 'Excel' : 'PDF'}を作っています…`, 'progress');
   await letScreenUpdate();
-  const { bytes, warnings } = kind === 'excel'
+  const { bytes, warnings, previewPages } = kind === 'excel'
     ? await makeExcel(report, company, printScale)
     : await makePdf(report, company);
   if (!isSample && startedRevision !== session.revision) {
@@ -83,13 +86,14 @@ async function make(kind, isSample) {
   setOutput(kind, {
     file: new File([bytes], fileName, { type: MIME_TYPES[kind] }),
     isSample,
+    previewPages,
     pagesText: pagesText(report),
     warnings: [
       ...coverWarnings(coverContent(report, company)), ...companyWarnings(company, withJusuiso),
       ...jusuisoWarnings(report, company), ...warnings,
     ],
     seconds: (performance.now() - startedAt) / 1000,
-  });
+  }, isSample || session.storageMode === 'off' ? null : bytes); // 見本と「保存しないで使う」ときは、控えに残さない
   // 履歴は入力を楽にするおまけなので、終わりを待たない(保管庫の具合が悪くても、報告書はもう渡せる)
   if (!isSample) rememberReport(report);
   return null;
@@ -122,7 +126,7 @@ function goToFirstProblem(draft, errors, companyErrors) {
 
 async function makeExcel(report, company, printScale) {
   const bytes = await buildExcel(window.ExcelJS, report, { company, printScale });
-  return { bytes, warnings: captionWarnings(report) };
+  return { bytes, warnings: captionWarnings(report), previewPages: [] }; // Excel のプレビューは出さない
 }
 
 function makePdf(report, company) {

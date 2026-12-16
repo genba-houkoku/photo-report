@@ -8,13 +8,13 @@ const BLANK_NOTE = 'Excelでは枠線だけが入ります。あとで写真を�
 
 /** 戻り値の形は photo-card.js の buildPhotoCard と同じ。 */
 export function buildBlankCard(photo, { onMoved, onDelete }) {
-  const { badge, row: moveRow } = buildNumberMove(photo, onMoved);
+  const { badge, column, row: moveRow } = buildNumberMove(photo, onMoved);
   const box = element('div', { className: 'blank-box', textContent: '空欄' });
   box.setAttribute('aria-hidden', 'true'); // 隣に「空欄(写真・説明なし)」とあるので、読み上げは1回でよい
   const deleteButton = element('button', { type: 'button', className: 'button danger delete-button', textContent: '削除' });
   deleteButton.addEventListener('click', () => onDelete(photo));
   const card = element('article', { className: 'photo-card blank-card' },
-    badge, box,
+    column, box,
     element('div', { className: 'blank-body' },
       element('p', { className: 'blank-title', textContent: BLANK_TITLE }), element('p', { className: 'note', textContent: BLANK_NOTE })),
     deleteButton, moveRow);

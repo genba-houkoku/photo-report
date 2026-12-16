@@ -15,7 +15,7 @@ import { refreshSummary } from './summary.js';
 export function connectNewReport() {
   const start = () => runBusy(startNewReport, '', 'new');
   byId('new-report').addEventListener('click', start);
-  connectDoneDialog(start); // 「続けて別の報告書を作る」も、共有し忘れに気づけるように同じ確認を通す
+  connectDoneDialog(start); // 「続けて別の報告書を作る」も、保存し忘れに気づけるように同じ確認を通す
 }
 
 /** 保管庫を空にできたときだけ、画面も空にする。 */
@@ -37,7 +37,7 @@ async function startNewReport() {
   const blankCount = draft.photos.length - photoCount;
   if (!await askConfirm(`今の入力（宛先・工事名・日付・受水槽清掃の報告書と、写真${photoCount}枚の説明${blankCount > 0 ? `・空欄${blankCount}` : ''}）`
     + 'を消して、新しく作りますか？\n\n'
-    + '消すと元に戻せません。ExcelやPDFがまだなら「やめる」を押して、先に作って共有してください。\n'
+    + '消すと元に戻せません。ExcelやPDFがまだなら「やめる」を押して、先に作って保存してください。\n'
     + '撮影した元の写真は消えません。', '新しく作る')) return;
 
   try {
@@ -63,7 +63,7 @@ function showBlankReport() {
   refreshSummary();
 }
 
-/** 入力のほかに画面に残るもの(できたファイル・写真を調べた結果・お知らせ)を消す。 */
+/** 入力のほかに画面に残るもの(できたファイル・写真を調べた結果・お知らせ)を消す。「前に作った報告書」の控えは残す。 */
 function clearLeftovers() {
   discardAllOutputs();
   clearCheckResults(byId('check-results'));
